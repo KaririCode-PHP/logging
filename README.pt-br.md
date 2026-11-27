@@ -3,8 +3,6 @@
 [![en](https://img.shields.io/badge/lang-en-red.svg)](README.md)
 [![pt-br](https://img.shields.io/badge/lang-pt--br-green.svg)](README.pt-br.md)
 
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Makefile](https://img.shields.io/badge/Makefile-1D1D1D?style=for-the-badge&logo=gnu&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-777BB4?style=for-the-badge&logo=php&logoColor=white)
 ![PHPUnit](https://img.shields.io/badge/PHPUnit-78E130?style=for-the-badge&logo=phpunit&logoColor=white)
 
@@ -39,7 +37,7 @@ O **Componente de Logging do KaririCode** depende de várias variáveis de ambie
 Para copiar e criar seu arquivo `.env`, execute o seguinte comando:
 
 ```bash
-make setup-env
+cp -n .env.example .env
 ```
 
 Este comando criará um arquivo `.env` se ele ainda não existir. Depois disso, você pode modificar os valores de acordo com suas necessidades. Abaixo estão algumas variáveis importantes e suas descrições:
@@ -47,10 +45,6 @@ Este comando criará um arquivo `.env` se ele ainda não existir. Depois disso, 
 ```ini
 # Ambiente da aplicação (ex: production, develop)
 KARIRICODE_APP=develop
-
-# Versão do PHP e porta usada pelo serviço Docker
-KARIRICODE_PHP_VERSION=8.3
-KARIRICODE_PHP_PORT=9303
 
 # Canal de log padrão (ex: file, stderr, slack)
 LOG_CHANNEL=file
@@ -208,19 +202,31 @@ $slackLogger->critical('Esta é uma mensagem crítica enviada para o Slack', ['c
 
 Certifique-se de que você configurou seu `SLACK_BOT_TOKEN` e `SLACK_CHANNEL` no arquivo `.env` para que isso funcione corretamente.
 
-## Testes
+## Desenvolvimento
 
-Para executar testes para o Componente de Logging do KaririCode, você pode usar o PHPUnit. Execute o seguinte comando dentro do seu contêiner Docker:
+Este pacote não mantém ferramentas de QA no `require-dev`. O [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) instala PHPUnit, PHPStan, Psalm, PHP-CS-Fixer e Rector em `.kcode/` (ignorado pelo git) na primeira vez que um comando precisa deles.
 
-```bash
-make test
-```
-
-Para cobertura de testes:
+Instale o `kcode` uma vez (PHP 8.4+):
 
 ```bash
-make coverage
+wget https://github.com/KaririCode-PHP/devkit/releases/latest/download/kcode.phar
+chmod +x kcode.phar
+sudo mv kcode.phar /usr/local/bin/kcode
 ```
+
+Na raiz do repositório:
+
+```bash
+composer install          # só as dependências de runtime
+kcode init                # gera .kcode/ e instala o toolchain (primeira vez)
+kcode test                # PHPUnit (--coverage, --suite=Unit, qualquer opção do PHPUnit)
+kcode analyse             # PHPStan e depois Psalm
+kcode cs:fix              # aplica o estilo de código (--check só relata)
+kcode quality             # o gate do CI: cs-fixer, PHPStan, Psalm, PHPUnit
+kcode quality --docker    # o mesmo gate dentro do container PHP do kcode
+```
+
+Ajustes do projeto ficam em `devkit.php` (`kcode init --config` gera um modelo); rode `kcode init` depois de editá-lo. `kcode clean --all` remove `.kcode/`.
 
 ## Licença
 
