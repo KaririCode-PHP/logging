@@ -6,116 +6,140 @@ namespace KaririCode\Logging\Handler;
 
 use KaririCode\Logging\Contract\Formatter;
 use KaririCode\Logging\Contract\Handler;
-use KaririCode\Logging\Contract\LogEntry;
 use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Formatter\JsonFormatter;
 use KaririCode\Logging\Sink\StreamSink;
+use KaririCode\Logging\ValueObject\LogEntry;
+use KaririCode\Logging\ValueObject\RotationPolicy;
+
+// ── Handler: RotatingFileHandler ─────────────────────────────────────
+// One file per day (or per policy period), old files pruned.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Rotating file handler — date-based log file rotation.
+ * Writes entries to `<basePath>-<date>.log`, starting a new file when the
+ * date of the policy changes, and deletes the oldest files beyond
+ * `maxFiles`. Only files this handler would write count: the name must be
+ * the base name, "-", a date the policy parses back to the same text and
+ * ".log", so files of another base path in the same directory, or names a
+ * glob pattern would match by accident, are never deleted (ADR-005).
  *
- * Creates daily log files with the format: `{basePath}-{Y-m-d}.log`.
- * Automatically prunes old files beyond maxFiles retention.
+ * Preconditions: `basePath` is not empty and does not end with "/";
+ * ConfigurationException otherwise. The directory is created on the first
+ * write.
  *
- * ## File Naming
+ * Thread-safety: holds the current file; one instance per process or
+ * worker. Several processes may write one file; the sink locks it.
  *
- * ```
- * basePath = /var/log/app
- * → /var/log/app-2026-02-28.log
- * → /var/log/app-2026-02-27.log
- * → /var/log/app-2026-02-26.log  (pruned if maxFiles = 3)
- * ```
+ * Side effects: creates, writes and deletes files in the directory of
+ * `basePath`.
  *
- * ## Rotation Strategy
+ * Example:
  *
- * Rotation occurs on the first write after midnight UTC. The handler
- * closes the current sink and opens a new one with the new date suffix.
+ *     $handler = new RotatingFileHandler(basePath: '/var/log/app/app', policy: new RotationPolicy(maxFiles: 14));
  *
- * @package KaririCode\Logging\Handler
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: ADR-002, ADR-005.
+ *
+ * @see https://www.php.net/manual/en/function.scandir.php
  */
 final class RotatingFileHandler implements Handler
 {
-    private ?StreamSink $currentSink = null;
-    private string $currentDate = '';
+    private ?StreamSink $sink = null;
+
+    private string $period = '';
 
     public function __construct(
         private readonly string $basePath,
         private readonly Formatter $formatter = new JsonFormatter(),
         private readonly LogLevel $minimumLevel = LogLevel::Debug,
-        private readonly int $maxFiles = 30,
-        private readonly string $dateFormat = 'Y-m-d',
-        private readonly \DateTimeZone $timezone = new \DateTimeZone('UTC'),
+        private readonly RotationPolicy $policy = new RotationPolicy(),
     ) {
+        if ($basePath === '' || str_ends_with($basePath, '/')) {
+            throw ConfigurationException::invalidSetting('RotatingFileHandler', 'basePath must name a file, not be empty or end with "/"');
+        }
     }
 
+    #[\Override]
     public function handle(LogEntry $entry): bool
     {
-        if (!$this->isHandling($entry)) {
-            return false;
-        }
-
-        $this->rotateIfNeeded();
-
-        $formatted = $this->formatter->format($entry);
-
-        return $this->currentSink?->write($formatted) ?? false;
+        return $this->isHandling($entry) && $this->current()->write($this->formatter->format($entry));
     }
 
+    #[\Override]
     public function isHandling(LogEntry $entry): bool
     {
-        return $entry->getLevel()->isAtLeast($this->minimumLevel);
+        return $entry->level->isAtLeast($this->minimumLevel);
     }
 
+    #[\Override]
     public function close(): void
     {
-        $this->currentSink?->close();
-        $this->currentSink = null;
+        $this->sink?->close();
+        $this->sink = null;
+        $this->period = '';
     }
 
-    // ── Rotation ──────────────────────────────────────────────────────
-
-    private function rotateIfNeeded(): void
+    /** The file the handler writes now. */
+    public function currentPath(): string
     {
-        $today = (new \DateTimeImmutable('now', $this->timezone))
-            ->format($this->dateFormat);
+        return $this->basePath . '-' . $this->policy->now()->format($this->policy->dateFormat) . '.log';
+    }
 
-        if ($today === $this->currentDate && null !== $this->currentSink) {
-            return;
+    private function current(): StreamSink
+    {
+        $period = $this->policy->now()->format($this->policy->dateFormat);
+
+        if ($this->sink !== null && $period === $this->period) {
+            return $this->sink;
         }
 
-        $this->currentSink?->close();
+        $this->sink?->close();
+        $sink = new StreamSink($this->basePath . '-' . $period . '.log');
+        $this->sink = $sink;
+        $this->period = $period;
+        $this->prune();
 
-        $this->currentDate = $today;
-        $filePath = $this->basePath . '-' . $today . '.log';
-
-        $this->currentSink = new StreamSink($filePath);
-
-        $this->pruneOldFiles();
+        return $sink;
     }
 
-    private function pruneOldFiles(): void
+    /** Deletes the oldest files beyond maxFiles, counting the current one. */
+    private function prune(): void
     {
-        if ($this->maxFiles <= 0) {
+        if ($this->policy->maxFiles === 0) {
             return;
         }
 
         $directory = dirname($this->basePath);
-        $baseName = basename($this->basePath);
-        $pattern = $directory . '/' . $baseName . '-*.log';
+        $current = basename($this->basePath) . '-' . $this->period . '.log';
+        $listing = @scandir($directory);
+        $dated = [];
 
-        $files = glob($pattern);
-        if (false === $files || count($files) <= $this->maxFiles) {
-            return;
+        foreach ($listing === false ? [] : $listing as $name) {
+            $date = $this->dateOf($name);
+
+            if ($date !== null && $name !== $current) {
+                $dated[$name] = $date;
+            }
         }
 
-        // Sort ascending by filename (date-based names sort chronologically)
-        sort($files);
+        asort($dated);
+        $excess = count($dated) - ($this->policy->maxFiles - 1);
 
-        $toDelete = array_slice($files, 0, count($files) - $this->maxFiles);
-        foreach ($toDelete as $file) {
-            @unlink($file);
+        foreach (array_slice(array: array_keys($dated), offset: 0, length: max(0, $excess)) as $name) {
+            @unlink($directory . '/' . $name);
         }
+    }
+
+    /** The timestamp of a file this handler writes, or null for any other name. */
+    private function dateOf(string $name): ?int
+    {
+        $prefix = basename($this->basePath) . '-';
+
+        if (!str_starts_with($name, $prefix) || !str_ends_with($name, '.log')) {
+            return null;
+        }
+
+        return $this->policy->parse(substr(string: $name, offset: strlen($prefix), length: -4))?->getTimestamp();
     }
 }

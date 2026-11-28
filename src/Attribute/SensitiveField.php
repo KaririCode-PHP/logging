@@ -4,64 +4,44 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Attribute;
 
+use Attribute;
+
+// ── Attribute: SensitiveField ────────────────────────────────────────
+// Keeps a public property's value out of every log record.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Marks a property or parameter as containing sensitive data.
+ * Marks a public property whose value must never reach a log record: when
+ * the context normalizer writes an object, it writes `replacement` in
+ * place of the value of every property that carries this attribute. It
+ * complements SanitizationProcessor, which redacts by key name (ADR-006).
  *
- * Fields marked with this attribute are automatically redacted by the
- * SanitizationProcessor when included in log context. The redaction
- * strategy (mask, hash, omit) is configurable per-field.
+ * Preconditions: placed on properties; only public properties are ever
+ * written, so it matters on those.
  *
- * ## Usage on Properties
+ * Thread-safety: immutable.
  *
- * ```php
- * class UserData
- * {
- *     #[SensitiveField]
- *     public string $email;
+ * Side effects: none.
  *
- *     #[SensitiveField(replacement: '***')]
- *     public string $password;
+ * Example:
  *
- *     #[SensitiveField(strategy: 'hash')]
- *     public string $cpf;
+ *     final class Customer
+ *     {
+ *         public function __construct(
+ *             public string $name,
+ *             #[SensitiveField] public string $taxId,
+ *         ) {}
+ *     }
+ *     $logger->info('Signed up', ['customer' => $customer]); // "taxId": "***"
  *
- *     public string $name; // Not sensitive — logged as-is
- * }
- * ```
+ * References: ADR-006; OWASP ASVS 5.0 V16.2.5; CWE-532.
  *
- * ## Usage on Method Parameters
- *
- * ```php
- * class AuthService
- * {
- *     #[Logged]
- *     public function login(
- *         string $username,
- *         #[SensitiveField] string $password,
- *     ): AuthResult { }
- * }
- * // Logged as: login(username: "walmir", password: "***REDACTED***")
- * ```
- *
- * ## Redaction Strategies
- *
- * | Strategy | Output                  | Use Case                     |
- * |----------|-------------------------|------------------------------|
- * | mask     | `***REDACTED***`        | Default — no trace of value  |
- * | partial  | `wal***@example.com`    | Debugging with partial data  |
- * | hash     | `sha256:a1b2c3...`      | Correlatable but not readable|
- * | omit     | *(field removed)*       | Zero data retention          |
- *
- * @package KaririCode\Logging\Attribute
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * @see https://cwe.mitre.org/data/definitions/532.html
  */
-#[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::TARGET_PARAMETER)]
+#[Attribute(Attribute::TARGET_PROPERTY)]
 final readonly class SensitiveField
 {
     public function __construct(
-        public string $strategy = 'mask',
-        public string $replacement = '***REDACTED***',
-    ) {
-    }
+        public string $replacement = '***',
+    ) {}
 }

@@ -4,87 +4,89 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Formatter;
 
+use JsonException;
 use KaririCode\Logging\Contract\Formatter;
-use KaririCode\Logging\Contract\LogEntry;
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Formatter: LineFormatter ─────────────────────────────────────────
+// One human-readable line per entry, for terminals and plain files.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Human-readable line formatter for development and local debugging.
+ * Writes each entry as one line for people:
+ * `[2026-11-28T13:14:15.123+00:00] app.INFO: Paid {"order":42} [trace:4bf9…]`,
+ * with the context and the extra fields as JSON. Channel and message go
+ * through Escaper, so a line break or a bidi control in a message cannot
+ * end the line or forge the next one (ADR-005); `interpolate` fills the
+ * message's PSR-3 placeholders from the context.
  *
- * ## Output Format
+ * Preconditions: none.
  *
- * ```
- * [2026-02-28T12:34:56.789+00:00] http.INFO: Request completed {"method":"POST","status":201} {"hostname":"web-01"}
- * ```
+ * Thread-safety: immutable.
  *
- * Pattern: `[{timestamp}] {channel}.{LEVEL}: {message} {context} {extra}`
+ * Side effects: none.
  *
- * Empty context/extra sections are omitted. Context and extra are
- * JSON-encoded inline for easy grep/awk processing.
+ * Example:
  *
- * @package KaririCode\Logging\Formatter
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ *     (new LineFormatter(interpolate: true))->format($entry); // [2026-11-28T…] auth.INFO: User 42 logged in {"id":42}
+ *
+ * References: PSR-3 §1.2; ADR-005; CWE-117.
+ *
+ * @see https://cwe.mitre.org/data/definitions/117.html
  */
-final class LineFormatter implements Formatter
+final readonly class LineFormatter implements Formatter
 {
-    private const string TIMESTAMP_FORMAT = 'Y-m-d\TH:i:s.vP';
+    private const string TIMESTAMP = 'Y-m-d\TH:i:s.vP';
+
+    private const int FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
 
     public function __construct(
-        private readonly ContextNormalizer $normalizer = new ContextNormalizer(),
-        private readonly bool $includeExtra = true,
-        private readonly bool $allowInlineLineBreaks = false,
-    ) {
-    }
+        private ContextNormalizer $normalizer = new ContextNormalizer(),
+        private bool $includeExtra = true,
+        private bool $interpolate = false,
+    ) {}
 
+    #[\Override]
     public function format(LogEntry $entry): string
     {
-        $timestamp = $entry->getTimestamp()->format(self::TIMESTAMP_FORMAT);
-        $level = strtoupper($entry->getLevel()->toPsr3String());
-        $channel = $entry->getChannel();
-        $message = $entry->getMessage();
+        $line = sprintf(
+            '[%s] %s.%s: %s',
+            $entry->timestamp->format(self::TIMESTAMP),
+            Escaper::text($entry->channel),
+            strtoupper($entry->level->toPsr3String()),
+            Escaper::text($this->interpolate ? $entry->interpolatedMessage() : $entry->message),
+        );
 
-        if (!$this->allowInlineLineBreaks) {
-            $message = str_replace(["\r\n", "\r", "\n"], ' ', $message);
+        if ($entry->context !== []) {
+            $line .= ' ' . $this->json($entry->context);
         }
 
-        $line = "[{$timestamp}] {$channel}.{$level}: {$message}";
-
-        $context = $entry->getContext();
-        if ([] !== $context) {
-            $normalized = $this->normalizer->normalize($context);
-            $line .= ' ' . json_encode(
-                $normalized,
-                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
-            );
+        if ($this->includeExtra && $entry->extra !== []) {
+            $line .= ' ' . $this->json($entry->extra);
         }
 
-        if ($this->includeExtra) {
-            $extra = $entry->getExtra();
-            if ([] !== $extra) {
-                $normalized = $this->normalizer->normalize($extra);
-                $line .= ' ' . json_encode(
-                    $normalized,
-                    JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
-                );
-            }
-        }
-
-        $trace = $entry->getTrace();
-        if (null !== $trace) {
-            $line .= " [trace:{$trace->traceId}]";
+        if ($entry->trace !== null) {
+            $line .= ' [trace:' . $entry->trace->traceId . ']';
         }
 
         return $line . "\n";
     }
 
-    /** @param list<LogEntry> $entries */
+    #[\Override]
     public function formatBatch(array $entries): string
     {
-        $output = '';
-        foreach ($entries as $entry) {
-            $output .= $this->format($entry);
+        return implode('', array_map($this->format(...), $entries));
+    }
+
+    /** @param array<array-key, mixed> $fields */
+    private function json(array $fields): string
+    {
+        try {
+            $json = json_encode($this->normalizer->normalize($fields), self::FLAGS);
+        } catch (JsonException $exception) {
+            $json = json_encode(['__encoding_error' => $exception->getMessage()], self::FLAGS);
         }
 
-        return $output;
+        return Escaper::text($json);
     }
 }

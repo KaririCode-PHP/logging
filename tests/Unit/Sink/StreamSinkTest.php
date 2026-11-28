@@ -4,125 +4,257 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Tests\Unit\Sink;
 
+use KaririCode\Logging\Exception\ConfigurationException;
+use KaririCode\Logging\Exception\LogCode;
+use KaririCode\Logging\Sink\NullSink;
 use KaririCode\Logging\Sink\StreamSink;
+use KaririCode\Logging\Sink\StreamWriter;
+use KaririCode\Logging\Tests\Unit\Double\ChunkedStream;
+use KaririCode\Logging\Tests\Unit\Double\Temporary;
 use PHPUnit\Framework\TestCase;
 
 final class StreamSinkTest extends TestCase
 {
-    private string $tempFile;
+    private string $directory;
 
+    #[\Override]
     protected function setUp(): void
     {
-        $this->tempFile = tempnam(sys_get_temp_dir(), 'klog_');
+        $this->directory = Temporary::directory();
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
-        if (file_exists($this->tempFile)) {
-            @unlink($this->tempFile);
+        Temporary::remove($this->directory);
+    }
+
+    public function testAppendsRecordsToAFile(): void
+    {
+        $path = $this->directory . '/app.log';
+        $first = new StreamSink($path);
+
+        self::assertTrue($first->write("one\n"));
+        $first->close();
+        $second = new StreamSink($path);
+        self::assertTrue($second->write("two\n"));
+        $second->flush();
+
+        self::assertSame("one\ntwo\n", file_get_contents($path));
+        self::assertSame(0, $second->failures());
+        $second->close();
+    }
+
+    public function testCreatesTheDirectoryOnTheFirstWrite(): void
+    {
+        $path = $this->directory . '/nested/deeper/app.log';
+        $sink = new StreamSink(path: $path, directoryPermissions: 0o750);
+
+        self::assertFileDoesNotExist(dirname($path));
+        self::assertTrue($sink->write("x\n"));
+        self::assertSame(0o750 & ~umask(), fileperms(dirname($path)) & 0o777);
+        self::assertSame("x\n", file_get_contents($path));
+        $sink->close();
+    }
+
+    public function testWithoutDirectoryPermissionsNoDirectoryIsCreated(): void
+    {
+        $sink = new StreamSink(path: $this->directory . '/missing/app.log', directoryPermissions: null);
+
+        self::assertFalse($sink->write("x\n"));
+        self::assertSame(1, $sink->failures());
+        self::assertDirectoryDoesNotExist($this->directory . '/missing');
+    }
+
+    public function testStreamWrappersAreUsedAsTheyAre(): void
+    {
+        $sink = new StreamSink(path: 'php://memory', useLocking: false);
+
+        self::assertTrue($sink->write("x\n"));
+        self::assertDirectoryDoesNotExist('php:');
+        $sink->close();
+    }
+
+    public function testAFailureToOpenIsCountedAndReported(): void
+    {
+        $file = $this->directory . '/a-file';
+        file_put_contents($file, '');
+        $sink = new StreamSink($file . '/below/app.log');
+
+        self::assertFalse($sink->write("x\n"));
+        self::assertFalse($sink->write("y\n"));
+        self::assertSame(2, $sink->failures());
+    }
+
+    public function testAWriteThatFailsIsCountedAndReported(): void
+    {
+        if (!is_writable('/dev/full')) {
+            self::markTestSkipped('/dev/full, which fails every write, is not available');
+        }
+
+        $sink = new StreamSink('/dev/full');
+
+        self::assertFalse($sink->write("x\n"));
+        self::assertSame(1, $sink->failures());
+        $sink->close();
+    }
+
+    public function testCloseReleasesTheFileAndTheNextWriteReopensIt(): void
+    {
+        $path = $this->directory . '/app.log';
+        $sink = new StreamSink(path: $path, mode: 'w');
+
+        $sink->write("first\n");
+        $sink->close();
+        $sink->close();
+        $sink->write("second\n");
+        $sink->close();
+
+        self::assertSame("second\n", file_get_contents($path), 'mode w truncates on each open');
+    }
+
+    public function testRejectsAnEmptyPathOrAReadingMode(): void
+    {
+        foreach ([['', 'a'], ['/tmp/x.log', 'r'], ['/tmp/x.log', 'a+'], ['/tmp/x.log', '']] as [$path, $mode]) {
+            try {
+                new StreamSink(path: $path, mode: $mode);
+                self::fail("expected ConfigurationException for '{$path}' '{$mode}'");
+            } catch (ConfigurationException $e) {
+                self::assertSame(LogCode::InvalidSetting, $e->errorCode);
+            }
+        }
+
+        foreach (['a', 'ab', 'w', 'wb', 'c', 'cb', 'x', 'xb'] as $mode) {
+            self::assertSame(0, new StreamSink(path: $this->directory . '/m.log', mode: $mode)->failures());
         }
     }
 
-    public function testWriteCreatesAndWritesToFile(): void
+    public function testStreamWriterWritesEveryByteOrReportsFailure(): void
     {
-        $sink = new StreamSink($this->tempFile);
+        $memory = fopen('php://memory', 'w+');
+        $readOnly = fopen('php://memory', 'r');
+        self::assertIsResource($memory);
+        self::assertIsResource($readOnly);
 
-        self::assertTrue($sink->write("test line\n"));
+        self::assertTrue(StreamWriter::writeAll($memory, str_repeat('a', 100_000)));
+        self::assertTrue(StreamWriter::writeAll($memory, ''));
+        rewind($memory);
+        self::assertSame(100_000, strlen((string) stream_get_contents($memory)));
+        self::assertFalse(StreamWriter::writeAll($readOnly, 'x'));
+
+        fclose($memory);
+        fclose($readOnly);
+    }
+
+    public function testNullSinkAcceptsEverything(): void
+    {
+        $sink = new NullSink();
+
+        self::assertTrue($sink->write('anything'));
+        $sink->flush();
+        $sink->close();
+        self::assertTrue($sink->write('still'));
+    }
+
+
+    public function testTheDefaultDirectoryPermissionsAre0755(): void
+    {
+        $path = $this->directory . '/created/app.log';
+        $sink = new StreamSink($path);
+
+        self::assertTrue($sink->write("x\n"));
+        self::assertSame(0o755 & ~umask(), fileperms(dirname($path)) & 0o777);
+        $sink->close();
+    }
+
+    public function testTheStreamOpensOnceForManyWrites(): void
+    {
+        $path = $this->directory . '/app.log';
+        $sink = new StreamSink(path: $path, mode: 'w');
+
+        $sink->write("one\n");
+        $sink->write("two\n");
         $sink->close();
 
-        self::assertSame("test line\n", file_get_contents($this->tempFile));
+        self::assertSame("one\ntwo\n", file_get_contents($path), 'a second open with mode w would have truncated the file');
     }
 
-    public function testMultipleWritesAppend(): void
+    public function testTheLockIsReleasedAfterEachWrite(): void
     {
-        $sink = new StreamSink($this->tempFile);
+        $path = $this->directory . '/app.log';
+        $sink = new StreamSink($path);
+        $sink->write("x\n");
+        $other = fopen($path, 'a');
+        self::assertIsResource($other);
 
-        $sink->write("line 1\n");
-        $sink->write("line 2\n");
-        $sink->close();
+        self::assertTrue(flock($other, LOCK_EX | LOCK_NB), 'the sink still holds the lock');
 
-        self::assertSame("line 1\nline 2\n", file_get_contents($this->tempFile));
-    }
-
-    public function testWriteToMemoryStream(): void
-    {
-        $sink = new StreamSink('php://memory', useLocking: false, directoryPermissions: null, mode: 'w+');
-
-        self::assertTrue($sink->write('data'));
+        flock($other, LOCK_UN);
+        fclose($other);
         $sink->close();
     }
 
-    public function testWriteToInvalidPathReturnsFalse(): void
+    public function testAWriteWaitsForAnotherProcessHoldingTheLock(): void
     {
-        $sink = new StreamSink('/nonexistent/path/file.log', directoryPermissions: null);
+        $path = $this->directory . '/app.log';
+        $script = '$h = fopen(' . var_export($path, true) . ', "a"); flock($h, LOCK_EX); echo "locked\n"; fflush(STDOUT); usleep(400000); flock($h, LOCK_UN);';
+        $process = proc_open([\PHP_BINARY, '-r', $script], [1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        self::assertSame("locked\n", fgets($pipes[1]));
 
-        self::assertFalse($sink->write('test'));
+        $start = hrtime(true);
+        self::assertTrue(new StreamSink($path)->write("after the lock\n"));
+        $waited = (hrtime(true) - $start) / 1e6;
+
+        fclose($pipes[1]);
+        proc_close($process);
+        self::assertGreaterThan(250.0, $waited, 'the write did not wait for the lock');
+        self::assertSame("after the lock\n", file_get_contents($path));
     }
 
-    public function testErrorCountIncrements(): void
+    public function testWithoutLockingAWriteDoesNotWait(): void
     {
-        $sink = new StreamSink('/nonexistent/path/file.log', directoryPermissions: null);
+        $path = $this->directory . '/app.log';
+        touch($path);
+        $holder = fopen($path, 'a');
+        self::assertIsResource($holder);
+        flock($holder, LOCK_EX);
 
-        $sink->write('a');
-        $sink->write('b');
+        self::assertTrue(new StreamSink(path: $path, useLocking: false)->write("x\n"));
 
-        self::assertSame(2, $sink->getErrorCount());
+        flock($holder, LOCK_UN);
+        fclose($holder);
     }
 
-    public function testFlushDoesNotThrow(): void
+    public function testStreamWriterCompletesPartialWrites(): void
     {
-        $sink = new StreamSink($this->tempFile);
-        $sink->write('data');
+        ChunkedStream::register(chunk: 3);
+        $stream = fopen('chunked://sink', 'w');
+        self::assertIsResource($stream);
+
+        self::assertTrue(StreamWriter::writeAll($stream, 'one record, written in pieces'));
+        self::assertSame('one record, written in pieces', ChunkedStream::$written);
+        fclose($stream);
+    }
+
+    public function testStreamWriterGivesUpOnAStreamThatStopsAcceptingData(): void
+    {
+        ChunkedStream::register(chunk: 3, stalled: true);
+        $stream = fopen('chunked://sink', 'w');
+        self::assertIsResource($stream);
+
+        self::assertFalse(StreamWriter::writeAll($stream, 'nothing goes through'));
+        self::assertSame('', ChunkedStream::$written);
+        fclose($stream);
+    }
+
+    public function testFlushAndCloseBeforeAnyWriteDoNothing(): void
+    {
+        $sink = new StreamSink($this->directory . '/never.log');
         $sink->flush();
         $sink->close();
 
-        self::assertSame('data', file_get_contents($this->tempFile));
-    }
-
-    public function testCloseIsIdempotent(): void
-    {
-        $sink = new StreamSink($this->tempFile);
-        $sink->write('data');
-        $sink->close();
-        $sink->close(); // Should not throw
-
-        self::assertSame('data', file_get_contents($this->tempFile));
-    }
-
-    public function testCreatesDirectoryAutomatically(): void
-    {
-        $dir = sys_get_temp_dir() . '/klog_test_' . uniqid();
-        $file = $dir . '/app.log';
-
-        try {
-            $sink = new StreamSink($file);
-            $sink->write('test');
-            $sink->close();
-
-            self::assertFileExists($file);
-            self::assertSame('test', file_get_contents($file));
-        } finally {
-            @unlink($file);
-            @rmdir($dir);
-        }
-    }
-
-    public function testLazyInitialization(): void
-    {
-        $file = sys_get_temp_dir() . '/klog_lazy_' . uniqid() . '.log';
-
-        try {
-            $sink = new StreamSink($file);
-
-            // File should not exist yet — lazy init
-            self::assertFileDoesNotExist($file);
-
-            $sink->write('triggered');
-            $sink->close();
-
-            self::assertFileExists($file);
-        } finally {
-            @unlink($file);
-        }
+        self::assertFileDoesNotExist($this->directory . '/never.log');
+        self::assertSame(0, $sink->failures());
     }
 }

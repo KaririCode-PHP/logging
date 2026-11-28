@@ -4,136 +4,145 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Formatter;
 
+use DateTimeInterface;
 use KaririCode\Logging\Contract\Formatter;
-use KaririCode\Logging\Contract\LogEntry;
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Formatter: LogfmtFormatter ───────────────────────────────────────
+// key=value pairs on one line, for Loki, Grafana and grep.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Logfmt formatter — key=value pairs for 12-factor apps.
+ * Writes each entry as logfmt: `ts=… level=info channel=app msg=Paid
+ * order=42`. Nested context maps become dotted keys (`user.id=7`), lists
+ * become JSON. Keys keep letters, digits, ".", "_" and "-"; other
+ * characters become "_". A value is written bare only when it is printable
+ * ASCII without spaces, quotes, "=" or "\"; otherwise it is quoted, with
+ * quotes, backslashes and control characters escaped. A context or extra
+ * key never replaces ts, level, channel, msg, the trace fields or an
+ * earlier key: it is written as `context.<key>` or `extra.<key>`, so
+ * `{"level": "emergency"}` in a context cannot forge the level (ADR-005).
  *
- * ## Output Format
+ * Preconditions: none.
  *
- * ```
- * ts=2026-02-28T12:34:56.789Z level=info channel=http msg="Request completed" method=POST status=201 trace_id=4bf92f3577b34da6a3ce929d0e0e4736
- * ```
+ * Thread-safety: immutable.
  *
- * Logfmt is widely supported by Grafana Loki, Heroku, and other
- * 12-factor infrastructure. Values containing spaces are double-quoted.
+ * Side effects: none.
  *
- * ## References
+ * Example:
  *
- * - https://brandur.org/logfmt
- * - https://grafana.com/docs/loki/latest/query/log_queries/#logfmt
+ *     (new LogfmtFormatter())->format($entry); // ts=2026-11-28T13:14:15.123+00:00 level=info channel=app msg="User logged in" user.id=7
  *
- * @package KaririCode\Logging\Formatter
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: logfmt (Brandur Leach, 2013); ADR-005; CWE-117.
+ *
+ * @see https://brandur.org/logfmt
  */
-final class LogfmtFormatter implements Formatter
+final readonly class LogfmtFormatter implements Formatter
 {
-    public function __construct(
-        private readonly ContextNormalizer $normalizer = new ContextNormalizer(),
-    ) {
-    }
+    private const int FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
 
+    /** Printable ASCII except space, quote, "=" and backslash. */
+    private const string BARE = '/\A[!#-<>-\[\]-~]+\z/';
+
+    private const string KEY_UNSAFE = '/[^A-Za-z0-9_.-]/';
+
+    public function __construct(
+        private ContextNormalizer $normalizer = new ContextNormalizer(),
+    ) {}
+
+    #[\Override]
     public function format(LogEntry $entry): string
     {
         $pairs = [
-            'ts' => $entry->getTimestamp()->format(\DateTimeInterface::RFC3339_EXTENDED),
-            'level' => $entry->getLevel()->toPsr3String(),
-            'channel' => $entry->getChannel(),
-            'msg' => $entry->getMessage(),
+            'ts' => $entry->timestamp->format(DateTimeInterface::RFC3339_EXTENDED),
+            'level' => $entry->level->toPsr3String(),
+            'channel' => $entry->channel,
+            'msg' => $entry->message,
         ];
 
-        $context = $entry->getContext();
-        if ([] !== $context) {
-            $normalized = $this->normalizer->normalize($context);
-            if (is_array($normalized)) {
-                $pairs = array_merge($pairs, $this->flattenForLogfmt($normalized));
-            }
+        if ($entry->trace !== null) {
+            $pairs['trace_id'] = $entry->trace->traceId;
+            $pairs['span_id'] = $entry->trace->spanId;
         }
 
-        $trace = $entry->getTrace();
-        if (null !== $trace) {
-            $pairs['trace_id'] = $trace->traceId;
-            $pairs['span_id'] = $trace->spanId;
+        $pairs = $this->merge(pairs: $pairs, fields: $entry->context, prefix: 'context');
+        $pairs = $this->merge(pairs: $pairs, fields: $entry->extra, prefix: 'extra');
+
+        $parts = [];
+
+        foreach ($pairs as $key => $value) {
+            $parts[] = $key . '=' . self::value($value);
         }
 
-        $extra = $entry->getExtra();
-        if ([] !== $extra) {
-            $normalized = $this->normalizer->normalize($extra);
-            if (is_array($normalized)) {
-                $pairs = array_merge($pairs, $this->flattenForLogfmt($normalized));
-            }
-        }
-
-        return $this->encodePairs($pairs) . "\n";
+        return implode(' ', $parts) . "\n";
     }
 
-    /** @param list<LogEntry> $entries */
+    #[\Override]
     public function formatBatch(array $entries): string
     {
-        $output = '';
-        foreach ($entries as $entry) {
-            $output .= $this->format($entry);
-        }
-
-        return $output;
-    }
-
-    // ── Encoding ──────────────────────────────────────────────────────
-
-    /** @param array<string, mixed> $pairs */
-    private function encodePairs(array $pairs): string
-    {
-        $parts = [];
-        foreach ($pairs as $key => $value) {
-            $stringValue = match (true) {
-                null === $value => '',
-                is_bool($value) => $value ? 'true' : 'false',
-                is_int($value), is_float($value) => (string) $value,
-                is_array($value) => json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '[]',
-                default => (string) $value,
-            };
-
-            $parts[] = $this->needsQuoting($stringValue)
-                ? $key . '="' . addcslashes($stringValue, '"\\') . '"'
-                : $key . '=' . $stringValue;
-        }
-
-        return implode(' ', $parts);
-    }
-
-    private function needsQuoting(string $value): bool
-    {
-        if ('' === $value) {
-            return true;
-        }
-
-        return str_contains($value, ' ')
-            || str_contains($value, '"')
-            || str_contains($value, '=')
-            || str_contains($value, "\n");
+        return implode('', array_map($this->format(...), $entries));
     }
 
     /**
-     * Flattens nested arrays into dot-separated keys for logfmt output.
+     * @param array<string, string>   $pairs
+     * @param array<array-key, mixed> $fields
      *
-     * @param array<string, mixed> $data
-     * @return array<string, mixed>
+     * @return array<string, string>
      */
-    private function flattenForLogfmt(array $data, string $prefix = ''): array
+    private function merge(array $pairs, array $fields, string $prefix): array
     {
-        $result = [];
-        foreach ($data as $key => $value) {
-            $fullKey = '' === $prefix ? (string) $key : $prefix . '.' . $key;
+        $normalized = $this->normalizer->normalize($fields);
 
-            if (is_array($value) && !array_is_list($value)) {
-                $result = array_merge($result, $this->flattenForLogfmt($value, $fullKey));
+        foreach (self::flatten(is_array($normalized) ? $normalized : [], '') as $key => $value) {
+            $pairs[array_key_exists($key, $pairs) ? $prefix . '.' . $key : $key] = $value;
+        }
+
+        return $pairs;
+    }
+
+    /**
+     * @param array<array-key, mixed> $fields
+     *
+     * @return array<string, string> dotted keys and the text of their values
+     */
+    private static function flatten(array $fields, string $prefix): array
+    {
+        $flat = [];
+
+        /** @var mixed $value */
+        foreach ($fields as $key => $value) {
+            $name = $prefix . self::key((string) $key);
+
+            if (is_array($value) && $value !== [] && !array_is_list($value)) {
+                $flat = [...$flat, ...self::flatten($value, $name . '.')];
             } else {
-                $result[$fullKey] = $value;
+                $flat[$name] = self::text($value);
             }
         }
 
-        return $result;
+        return $flat;
+    }
+
+    private static function key(string $key): string
+    {
+        $safe = preg_replace(pattern: self::KEY_UNSAFE, replacement: '_', subject: $key) ?? '_';
+
+        return $safe === '' ? '_' : $safe;
+    }
+
+    private static function text(mixed $value): string
+    {
+        // Booleans, integers and lists are written as JSON writes them: true, -3, ["a"].
+        return match (true) {
+            $value === null => '',
+            is_string($value) => $value,
+            is_float($value) => (string) $value,
+            default => json_encode($value, self::FLAGS),
+        };
+    }
+
+    private static function value(string $text): string
+    {
+        return preg_match(self::BARE, $text) === 1 ? $text : '"' . Escaper::text(addcslashes($text, '"\\')) . '"';
     }
 }

@@ -8,259 +8,147 @@ use KaririCode\Logging\Core\ChannelLogger;
 use KaririCode\Logging\Core\ChannelRegistry;
 use KaririCode\Logging\Core\Logger;
 use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\Formatter\JsonFormatter;
 use KaririCode\Logging\Formatter\LineFormatter;
 use KaririCode\Logging\Handler\BufferedHandler;
-use KaririCode\Logging\Handler\FilterHandler;
+use KaririCode\Logging\Handler\FallbackHandler;
 use KaririCode\Logging\Handler\StreamHandler;
-use KaririCode\Logging\Integration\ObservabilityBridge;
+use KaririCode\Logging\Integration\ConfiguratorBridge;
 use KaririCode\Logging\Processor\ExceptionProcessor;
 use KaririCode\Logging\Processor\HostProcessor;
 use KaririCode\Logging\Processor\MemoryProcessor;
 use KaririCode\Logging\Processor\SanitizationProcessor;
 use KaririCode\Logging\Processor\TimestampProcessor;
 use KaririCode\Logging\Processor\TraceContextProcessor;
-use KaririCode\Logging\Sampler\AlwaysSampler;
+use KaririCode\Logging\Sink\SocketSink;
 use KaririCode\Logging\Sink\StreamSink;
+use KaririCode\Logging\Tests\Unit\Double\Temporary;
+use KaririCode\Logging\ValueObject\TraceContext;
 use PHPUnit\Framework\TestCase;
 
-/**
- * End-to-end integration test exercising the complete ARFA 1.3 logging pipeline.
- *
- * Pipeline: Logger → ChannelLogger → Processors → Sampler → Handlers → Formatters → Sinks
- */
+/** Loggers built from the real handlers, formatters and sinks, writing to files and sockets. */
 final class FullPipelineTest extends TestCase
 {
-    private string $logFile;
-    private string $errorLogFile;
+    private string $directory;
 
+    #[\Override]
     protected function setUp(): void
     {
-        $this->logFile = tempnam(sys_get_temp_dir(), 'klog_int_');
-        $this->errorLogFile = tempnam(sys_get_temp_dir(), 'klog_err_');
+        $this->directory = Temporary::directory();
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
-        @unlink($this->logFile);
-        @unlink($this->errorLogFile);
+        Temporary::remove($this->directory);
     }
 
-    // ── Full Pipeline ─────────────────────────────────────────────────
-
-    public function testFullPipelineWithProcessorsAndJsonOutput(): void
+    public function testJsonLinesThroughEveryProcessor(): void
     {
+        $trace = TraceContext::fromTraceparent('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01');
         $logger = new ChannelLogger(
             channel: 'http',
-            handlers: [
-                new StreamHandler(
-                    sink: new StreamSink($this->logFile),
-                    formatter: new JsonFormatter(),
-                    minimumLevel: LogLevel::Info,
-                ),
-            ],
+            handlers: [new StreamHandler(sink: new StreamSink($this->directory . '/app.log'), formatter: new JsonFormatter(), minimumLevel: LogLevel::Info)],
             processors: [
                 new TimestampProcessor(),
                 new HostProcessor(),
                 new MemoryProcessor(),
-                new TraceContextProcessor(),
+                new TraceContextProcessor(traceProvider: static fn(): ?TraceContext => $trace),
                 new SanitizationProcessor(),
                 new ExceptionProcessor(),
             ],
-            minimumLevel: LogLevel::Info,
         );
 
-        $logger->info('Request completed', [
-            'method' => 'POST',
-            'path' => '/api/v1/users',
-            'status' => 201,
-            'duration_ms' => 45,
-            'password' => 'should_be_redacted',
-        ]);
-
+        $logger->debug('dropped by the handler');
+        $logger->info('Request completed', ['method' => 'POST', 'status' => 201, 'password' => 'hunter2']);
+        $logger->error('Request failed', ['exception' => new \RuntimeException('timeout', 504)]);
         $logger->close();
 
-        // Verify output
-        $content = file_get_contents($this->logFile);
-        self::assertNotEmpty($content);
-
-        $record = json_decode(trim($content), true, 512, JSON_THROW_ON_ERROR);
-
-        // Mandatory fields
-        self::assertSame('info', $record['level']);
-        self::assertSame(6, $record['level_code']);
-        self::assertSame('http', $record['channel']);
-        self::assertSame('Request completed', $record['message']);
-
-        // Context preserved (except PII)
-        self::assertSame('POST', $record['context']['method']);
-        self::assertSame(201, $record['context']['status']);
-        self::assertSame('***', $record['context']['password'], 'PII should be redacted');
-
-        // Extra from processors
-        self::assertArrayHasKey('extra', $record);
-        self::assertArrayHasKey('hostname', $record['extra']);
-        self::assertArrayHasKey('pid', $record['extra']);
-        self::assertArrayHasKey('memory_usage_bytes', $record['extra']);
-        self::assertArrayHasKey('timestamp_unix_ms', $record['extra']);
-
-        // Trace from TraceContextProcessor
-        self::assertArrayHasKey('trace_id', $record);
-        self::assertSame(32, strlen($record['trace_id']));
+        $lines = file($this->directory . '/app.log', \FILE_IGNORE_NEW_LINES);
+        self::assertIsArray($lines);
+        self::assertCount(2, $lines);
+        $first = json_decode($lines[0], true, flags: \JSON_THROW_ON_ERROR);
+        $second = json_decode($lines[1], true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($first);
+        self::assertIsArray($second);
+        self::assertSame('info', $first['level']);
+        self::assertSame('http', $first['channel']);
+        self::assertSame(['method' => 'POST', 'status' => 201, 'password' => '***'], $first['context']);
+        self::assertSame('4bf92f3577b34da6a3ce929d0e0e4736', $first['trace_id']);
+        self::assertSame('00f067aa0ba902b7', $first['parent_span_id']);
+        self::assertIsArray($first['extra']);
+        self::assertSame(['timestamp_unix_ms', 'hostname', 'pid', 'php_version', 'sapi', 'memory_usage_bytes', 'memory_peak_bytes'], array_keys($first['extra']));
+        self::assertIsArray($second['context']);
+        self::assertIsArray($second['context']['exception']);
+        self::assertSame('timeout', $second['context']['exception']['message']);
+        self::assertSame(504, $second['context']['exception']['code']);
     }
 
-    // ── Exception Logging ─────────────────────────────────────────────
-
-    public function testExceptionProcessorStructuresThrowable(): void
+    public function testChannelsWriteToTheirOwnFiles(): void
     {
-        $logger = new ChannelLogger(
-            channel: 'app',
-            handlers: [
-                new StreamHandler(
-                    sink: new StreamSink($this->logFile),
-                    formatter: new JsonFormatter(),
-                ),
-            ],
-            processors: [new ExceptionProcessor()],
-        );
-
-        $logger->error('Something failed', [
-            'exception' => new \RuntimeException('DB connection timeout', 500),
-        ]);
-
-        $logger->close();
-
-        $record = json_decode(trim(file_get_contents($this->logFile)), true, 512, JSON_THROW_ON_ERROR);
-
-        self::assertIsArray($record['context']['exception']);
-        self::assertSame('RuntimeException', $record['context']['exception']['class']);
-        self::assertSame('DB connection timeout', $record['context']['exception']['message']);
-        self::assertSame(500, $record['context']['exception']['code']);
-    }
-
-    // ── Multi-Channel ─────────────────────────────────────────────────
-
-    public function testMultiChannelRouting(): void
-    {
-        $httpLogger = new ChannelLogger(
-            channel: 'http',
-            handlers: [new StreamHandler(sink: new StreamSink($this->logFile), formatter: new JsonFormatter())],
-        );
-
-        $errorLogger = new ChannelLogger(
-            channel: 'errors',
-            handlers: [new StreamHandler(sink: new StreamSink($this->errorLogFile), formatter: new JsonFormatter())],
-        );
-
+        $http = new ChannelLogger(channel: 'http', handlers: [new StreamHandler(sink: new StreamSink($this->directory . '/http.log'), formatter: new LineFormatter())]);
+        $errors = new ChannelLogger(channel: 'errors', handlers: [new StreamHandler(sink: new StreamSink($this->directory . '/errors.log'), formatter: new LineFormatter())]);
         $registry = new ChannelRegistry();
-        $registry->register('http', $httpLogger);
-        $registry->register('errors', $errorLogger);
+        $registry->register('errors', $errors);
+        $logger = new Logger(defaultChannel: $http, registry: $registry);
 
-        $logger = new Logger(defaultChannel: $httpLogger, registry: $registry);
-
-        // Default channel
         $logger->info('Request served');
-
-        // Named channel
-        $logger->channel('errors')->error('Critical failure');
-
+        $logger->channel('errors')->critical('Database down');
         $logger->close();
 
-        // Verify HTTP log
-        $httpContent = file_get_contents($this->logFile);
-        $httpRecord = json_decode(trim($httpContent), true, 512, JSON_THROW_ON_ERROR);
-        self::assertSame('http', $httpRecord['channel']);
-
-        // Verify error log
-        $errorContent = file_get_contents($this->errorLogFile);
-        $errorRecord = json_decode(trim($errorContent), true, 512, JSON_THROW_ON_ERROR);
-        self::assertSame('errors', $errorRecord['channel']);
-        self::assertSame('error', $errorRecord['level']);
+        self::assertStringContainsString('http.INFO: Request served', (string) file_get_contents($this->directory . '/http.log'));
+        self::assertStringNotContainsString('Database down', (string) file_get_contents($this->directory . '/http.log'));
+        self::assertStringContainsString('errors.CRITICAL: Database down', (string) file_get_contents($this->directory . '/errors.log'));
     }
 
-    // ── Buffered + Filtered Pipeline ──────────────────────────────────
-
-    public function testBufferedHandlerFlushesOnClose(): void
+    public function testEntriesFallBackToAFileWhenTheCollectorIsDown(): void
     {
-        $streamHandler = new StreamHandler(
-            sink: new StreamSink($this->logFile),
-            formatter: new JsonFormatter(),
+        $failures = [];
+        $handler = new BufferedHandler(
+            target: new FallbackHandler(
+                primary: new StreamHandler(sink: new SocketSink(host: '127.0.0.1', port: 1, timeout: 0.5, persistent: false)),
+                fallback: new StreamHandler(sink: new StreamSink($this->directory . '/fallback.log'), formatter: new LineFormatter()),
+            ),
+            bufferSize: 2,
         );
+        $logger = new ChannelLogger(channel: 'app', handlers: [$handler], onFailure: static function (DeliveryException $failure) use (&$failures): void {
+            $failures[] = $failure;
+        });
 
-        $bufferedHandler = new BufferedHandler(
-            targetHandler: $streamHandler,
-            bufferSize: 100, // Large buffer — won't auto-flush
-        );
-
-        $logger = new ChannelLogger(
-            channel: 'test',
-            handlers: [$bufferedHandler],
-        );
-
-        $logger->info('Entry 1');
-        $logger->info('Entry 2');
-        $logger->info('Entry 3');
-
-        // Before close — file might be empty (buffered)
+        $logger->info('one');
+        self::assertFileDoesNotExist($this->directory . '/fallback.log');
+        $logger->info('two');
         $logger->close();
 
-        // After close — buffer flushed, entries written
-        $lines = array_filter(explode("\n", file_get_contents($this->logFile)));
-        self::assertCount(3, $lines);
+        self::assertSame(2, substr_count((string) file_get_contents($this->directory . '/fallback.log'), "\n"));
+        self::assertSame([], $failures);
     }
 
-    // ── Observability ─────────────────────────────────────────────────
-
-    public function testObservabilityBridgeCollectsMetrics(): void
+    public function testALineBreakInAMessageStaysInsideItsRecord(): void
     {
-        $innerHandler = new StreamHandler(
-            sink: new StreamSink($this->logFile),
-            formatter: new JsonFormatter(),
-        );
+        $logger = new ChannelLogger(channel: 'app', handlers: [new StreamHandler(sink: new StreamSink($this->directory . '/app.log'), formatter: new LineFormatter(interpolate: true))]);
 
-        $observableHandler = new ObservabilityBridge($innerHandler);
-
-        $logger = new ChannelLogger(
-            channel: 'test',
-            handlers: [$observableHandler],
-        );
-
-        $logger->info('entry 1');
-        $logger->info('entry 2');
-        $logger->error('entry 3');
-
-        $snapshot = $observableHandler->snapshot();
-
-        self::assertSame(3, $snapshot['entries_total']);
-        self::assertSame(3, $snapshot['entries_handled']);
-        self::assertSame(0.0, $snapshot['failure_rate']);
-        self::assertSame(2, $snapshot['level_counts']['info']);
-        self::assertSame(1, $snapshot['level_counts']['error']);
-        self::assertGreaterThan(0.0, $snapshot['write_time_total_ms']);
-
+        $logger->warning("Login failed for {user}\n[2026-11-28T00:00:00.000+00:00] app.INFO: admin logged in", ['user' => "eve\r\nroot"]);
         $logger->close();
+
+        $content = (string) file_get_contents($this->directory . '/app.log');
+        self::assertSame(1, substr_count($content, "\n"));
+        self::assertStringContainsString('Login failed for eve\r\nroot\n[2026-11-28T00:00:00.000+00:00] app.INFO: admin logged in', $content);
     }
 
-    // ── Line Formatter ────────────────────────────────────────────────
-
-    public function testLineFormatterOutput(): void
+    public function testTheBridgeBuildsRotatingLogfmtFiles(): void
     {
-        $logger = new ChannelLogger(
-            channel: 'app',
-            handlers: [
-                new StreamHandler(
-                    sink: new StreamSink($this->logFile),
-                    formatter: new LineFormatter(),
-                ),
-            ],
-        );
+        $registry = new ConfiguratorBridge()->registry([
+            'default' => 'app',
+            'channels' => ['app' => ['level' => 'info', 'handlers' => [['type' => 'rotating', 'path' => $this->directory . '/logs/app', 'formatter' => 'logfmt', 'max_files' => 7]]]],
+        ]);
 
-        $logger->info('Application started', ['version' => '4.0.0']);
-        $logger->close();
+        $registry->get('app')->notice('Deployed', ['version' => '4.0.0']);
 
-        $output = file_get_contents($this->logFile);
-        self::assertStringContainsString('app.INFO:', $output);
-        self::assertStringContainsString('Application started', $output);
-        self::assertStringContainsString('"version":"4.0.0"', $output);
+        $files = Temporary::listing($this->directory . '/logs');
+        self::assertCount(1, $files);
+        self::assertMatchesRegularExpression('/\Aapp-\d{4}-\d{2}-\d{2}\.log\z/', $files[0]);
+        self::assertStringContainsString('level=notice channel=app msg=Deployed version=4.0.0', (string) file_get_contents($this->directory . '/logs/' . $files[0]));
     }
 }

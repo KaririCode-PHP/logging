@@ -6,23 +6,36 @@ namespace KaririCode\Logging\Core;
 
 use Psr\Log\LoggerInterface;
 use Psr\Log\LoggerTrait;
+use Stringable;
+
+// ── Core: NullLogger ─────────────────────────────────────────────────
+// A PSR-3 logger that discards everything.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * No-op logger that discards all log entries.
+ * Discards every call, so code that takes a logger runs without one:
+ * LoggerFactory returns it for a channel with no configuration, and tests
+ * pass it where logging does not matter.
  *
- * Use as a default when no logging is configured, in test suites,
- * or as a fallback when the primary logger fails initialization.
+ * Preconditions: none; it does not look at the level.
  *
- * @package KaririCode\Logging\Core
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $service = new PaymentService(logger: new NullLogger());
+ *
+ * References: PSR-3; ADR-001.
+ *
+ * @see https://www.php-fig.org/psr/psr-3/
  */
-final class NullLogger implements LoggerInterface
+final readonly class NullLogger implements LoggerInterface
 {
     use LoggerTrait;
 
-    public function log(mixed $level, string|\Stringable $message, array $context = []): void
-    {
-        // Intentionally empty — discard all entries
-    }
+    /** @param array<mixed> $context */
+    #[\Override]
+    public function log(mixed $level, string|Stringable $message, array $context = []): void {}
 }

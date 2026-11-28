@@ -6,23 +6,31 @@ namespace KaririCode\Logging\Contract;
 
 use Psr\Log\LoggerInterface;
 
+// ── Contract: ChannelRegistry ────────────────────────────────────────
+// Named PSR-3 loggers, one per channel.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Channel registry — manages named logger instances.
+ * Holds one PSR-3 logger per channel name, so a component asks for
+ * "http" or "audit" without knowing how that channel is built.
  *
- * Channels isolate log streams by domain concern (e.g., 'http', 'security',
- * 'performance', 'database'). Each channel has its own handler stack,
- * processors, and minimum level.
+ * Preconditions: get() of a name that was never registered returns the
+ * default logger when the registry has one, and throws
+ * ConfigurationException otherwise.
  *
- * ## Usage
+ * Thread-safety: the built-in registry is filled at boot and read after;
+ * one instance per process or worker.
  *
- * ```php
- * $registry->register('security', $securityLogger);
- * $registry->get('security')->warning('Failed login', ['ip' => $ip]);
- * ```
+ * Side effects: none.
  *
- * @package KaririCode\Logging\Contract
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Example:
+ *
+ *     $registry->register('audit', $auditLogger);
+ *     $registry->get('audit')->notice('Role changed', ['user' => 7]);
+ *
+ * References: ADR-001; PSR-3.
+ *
+ * @see https://www.php-fig.org/psr/psr-3/
  */
 interface ChannelRegistry
 {
@@ -32,6 +40,6 @@ interface ChannelRegistry
 
     public function has(string $name): bool;
 
-    /** @return list<string> */
+    /** @return list<string> the registered names, in registration order */
     public function channels(): array;
 }

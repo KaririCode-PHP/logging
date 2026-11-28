@@ -4,69 +4,61 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Processor;
 
-use KaririCode\Logging\Contract\LogEntry;
+use Closure;
 use KaririCode\Logging\Contract\Processor;
+use KaririCode\Logging\ValueObject\LogEntry;
 use KaririCode\Logging\ValueObject\TraceContext;
 
+// ── Processor: TraceContextProcessor ─────────────────────────────────
+// Puts the current trace context on entries that have none.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Enriches log entries with distributed trace context.
+ * Gives entries that have no trace context the current one: the
+ * provider's (the request's span, from a tracer or a `traceparent`
+ * header), or, when there is no provider or it returns null, a generated
+ * one if `generateIfMissing` is on. Entries that already carry a trace
+ * keep it.
  *
- * Injects OpenTelemetry-compatible trace_id and span_id into log entries,
- * enabling correlation between logs and distributed traces across services.
+ * Preconditions: the provider returns a TraceContext or null; any other
+ * value counts as null.
  *
- * ## Trace Source Priority
+ * Thread-safety: immutable; the provider decides what "current" means in
+ * a long-running worker.
  *
- * 1. Existing trace on the entry (preserved if present)
- * 2. External trace provider (callable)
- * 3. Auto-generated random trace context
+ * Side effects: the provider's; generating reads the CSPRNG.
  *
- * ## Usage with OpenTelemetry
+ * Example:
  *
- * ```php
- * $processor = new TraceContextProcessor(
- *     traceProvider: fn() => TraceContext::fromOpenTelemetry(
- *         Span::getCurrent()->getContext()
- *     )
- * );
- * ```
+ *     $trace = TraceContext::fromTraceparent($request->getHeaderLine('traceparent'));
+ *     $processor = new TraceContextProcessor(traceProvider: static fn (): ?TraceContext => $trace);
  *
- * @package KaririCode\Logging\Processor
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: W3C Trace Context; ADR-001.
+ *
+ * @see https://www.w3.org/TR/trace-context/
  */
-final class TraceContextProcessor implements Processor
+final readonly class TraceContextProcessor implements Processor
 {
-    /** @var (callable(): ?TraceContext)|null */
-    private $traceProvider;
-
-    /** @param (callable(): ?TraceContext)|null $traceProvider */
+    /** @param (Closure(): mixed)|null $traceProvider returns the current TraceContext or null */
     public function __construct(
-        ?callable $traceProvider = null,
-        private readonly bool $generateIfMissing = true,
-    ) {
-        $this->traceProvider = $traceProvider;
-    }
+        private ?Closure $traceProvider = null,
+        private bool $generateIfMissing = true,
+    ) {}
 
+    #[\Override]
     public function process(LogEntry $entry): LogEntry
     {
-        if (null !== $entry->getTrace()) {
+        if ($entry->trace !== null) {
             return $entry;
         }
 
-        $trace = null;
+        /** @var mixed $trace */
+        $trace = $this->traceProvider === null ? null : ($this->traceProvider)();
 
-        if (null !== $this->traceProvider) {
-            $trace = ($this->traceProvider)();
+        if (!$trace instanceof TraceContext) {
+            $trace = $this->generateIfMissing ? TraceContext::generate() : null;
         }
 
-        if (null === $trace && $this->generateIfMissing) {
-            $trace = TraceContext::generate();
-        }
-
-        if (null === $trace) {
-            return $entry;
-        }
-
-        return $entry->withTrace($trace);
+        return $trace === null ? $entry : $entry->withTrace($trace);
     }
 }

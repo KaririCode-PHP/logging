@@ -4,170 +4,169 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Core;
 
+use Closure;
 use KaririCode\Logging\Contract\Handler;
 use KaririCode\Logging\Contract\Processor;
 use KaririCode\Logging\Contract\Sampler;
 use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Exception\ConfigurationException;
+use KaririCode\Logging\Exception\DeliveryException;
+use KaririCode\Logging\Exception\InvalidLevelException;
 use KaririCode\Logging\Sampler\AlwaysSampler;
 use KaririCode\Logging\ValueObject\LogEntry;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LoggerTrait;
+use Stringable;
+use Throwable;
+
+// ── Core: ChannelLogger ──────────────────────────────────────────────
+// The PSR-3 logger of one channel: processors, sampler, handlers.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Channel-scoped logger — processes entries through a composable pipeline.
+ * Logs for one channel through PSR-3: an entry at or above `minimumLevel`
+ * goes through the processors in order, then the sampler, then every
+ * handler that wants it. Logging never fails the caller (ADR-002): a
+ * processor that throws is skipped, a sampler that throws keeps the entry,
+ * a handler that throws or does not write loses the entry for that
+ * handler only — and each case reaches `onFailure` as a DeliveryException
+ * with the entry, so lost entries can be counted. The one exception
+ * thrown to the caller is the one PSR-3 asks for: an unknown level throws
+ * InvalidLevelException, a Psr\Log\InvalidArgumentException.
  *
- * Each ChannelLogger represents a single logging channel (e.g., 'http',
- * 'security', 'database') with its own handler stack, processor pipeline,
- * sampler, and minimum level.
+ * Preconditions: `channel` is 1 to 64 letters, digits, ".", "_" or "-",
+ * starting with a letter or digit (ConfigurationException otherwise), so
+ * it cannot break the records it appears in; levels are PSR-3 names in any
+ * case, LogLevel cases or Stringable names.
  *
- * ## Pipeline Architecture (ARFA 1.3 P2)
+ * Thread-safety: immutable; handlers and samplers keep their own state,
+ * so one instance per process or worker.
  *
- * ```
- * log(level, message, context)
- *   → Level gate (minimum level check)
- *   → LogEntry creation (immutable — P1)
- *   → Processor pipeline (enrichment — P2)
- *   → PSR-3 interpolation
- *   → Sampler gate (adaptive — P3)
- *   → Handler dispatch (parallel to all handlers)
- * ```
+ * Side effects: the handlers'; `onFailure` is called on delivery
+ * failures, and a failure inside it is ignored.
  *
- * ## Fail-Safety
+ * Example:
  *
- * Handler failures are silently caught. A failing handler NEVER prevents
- * subsequent handlers from executing, and NEVER propagates to application
- * code.
+ *     $logger = new ChannelLogger(
+ *         channel: 'payments',
+ *         handlers: [new StreamHandler(sink: new StdoutSink(), formatter: new JsonFormatter())],
+ *         processors: [new TraceContextProcessor(), new SanitizationProcessor()],
+ *         minimumLevel: LogLevel::Info,
+ *     );
+ *     $logger->info('Charged {amount}', ['amount' => '10.00', 'card_number' => '4111…']); // card_number: "***"
  *
- * @package KaririCode\Logging\Core
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: PSR-3; ADR-001, ADR-002; OWASP ASVS 5.0 V16.3.
+ *
+ * @see https://www.php-fig.org/psr/psr-3/
  */
-final class ChannelLogger implements LoggerInterface
+final readonly class ChannelLogger implements LoggerInterface
 {
     use LoggerTrait;
 
-    /** @var list<Handler> */
-    private readonly array $handlers;
-
-    /** @var list<Processor> */
-    private readonly array $processors;
-
-    private readonly Sampler $sampler;
+    private const string NAME = '/\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z/';
 
     /**
-     * @param list<Handler>   $handlers
-     * @param list<Processor> $processors
+     * @param list<Handler>                                       $handlers
+     * @param list<Processor>                                     $processors
+     * @param (Closure(DeliveryException, ?LogEntry): void)|null  $onFailure the entry is null for a failure in close()
      */
     public function __construct(
-        private readonly string $channel,
-        array $handlers = [],
-        array $processors = [],
-        private readonly LogLevel $minimumLevel = LogLevel::Debug,
-        ?Sampler $sampler = null,
+        private string $channel,
+        private array $handlers = [],
+        private array $processors = [],
+        private LogLevel $minimumLevel = LogLevel::Debug,
+        private Sampler $sampler = new AlwaysSampler(),
+        private ?Closure $onFailure = null,
     ) {
-        $this->handlers = $handlers;
-        $this->processors = $processors;
-        $this->sampler = $sampler ?? new AlwaysSampler();
+        if (preg_match(self::NAME, $channel) !== 1) {
+            throw ConfigurationException::invalidChannelName($channel);
+        }
     }
 
-    // ── PSR-3 LoggerInterface ─────────────────────────────────────────
-
-    /**
-     * @param array<string, mixed> $context
-     */
-    public function log(mixed $level, string|\Stringable $message, array $context = []): void
+    /** @param array<mixed> $context */
+    #[\Override]
+    public function log(mixed $level, string|Stringable $message, array $context = []): void
     {
-        $logLevel = $this->resolveLevel($level);
+        $logLevel = self::level($level);
 
-        // Level gate — discard entries below minimum
         if (!$logLevel->isAtLeast($this->minimumLevel)) {
             return;
         }
 
-        // Create immutable entry (P1)
-        $entry = new LogEntry(
-            level: $logLevel,
-            message: (string) $message,
-            channel: $this->channel,
-            context: $context,
-        );
+        $entry = $this->process(LogEntry::now(level: $logLevel, message: (string) $message, channel: $this->channel, context: $context));
 
-        // Processor pipeline (P2) — enrichment
-        $entry = $this->applyProcessors($entry);
-
-        // Sampler gate (P3) — adaptive rate control
-        if (!$this->sampler->shouldSample($entry)) {
-            return;
+        if ($this->sampled($entry)) {
+            $this->dispatch($entry);
         }
-
-        // Handler dispatch — fail-safe, parallel to all handlers
-        $this->dispatchToHandlers($entry);
     }
 
-    // ── Lifecycle ─────────────────────────────────────────────────────
-
-    /**
-     * Closes all handlers, flushing buffers and releasing resources.
-     *
-     * SHOULD be called during application shutdown (e.g., via
-     * register_shutdown_function or DI container destructor).
-     */
+    /** Closes every handler, so buffers are written and streams released. */
     public function close(): void
     {
         foreach ($this->handlers as $handler) {
             try {
                 $handler->close();
-            } catch (\Throwable) {
-                // Fail-safe — closing failures are silent
+            } catch (Throwable $exception) {
+                $this->report(DeliveryException::handlerFailed($handler::class, $exception), null);
             }
         }
     }
 
-    // ── Pipeline Stages ───────────────────────────────────────────────
+    private static function level(mixed $level): LogLevel
+    {
+        return match (true) {
+            $level instanceof LogLevel => $level,
+            is_string($level) => LogLevel::fromPsr3String($level),
+            $level instanceof Stringable => LogLevel::fromPsr3String((string) $level),
+            default => throw InvalidLevelException::unsupportedType(get_debug_type($level)),
+        };
+    }
 
-    private function applyProcessors(LogEntry $entry): LogEntry
+    private function process(LogEntry $entry): LogEntry
     {
         foreach ($this->processors as $processor) {
             try {
                 $entry = $processor->process($entry);
-            } catch (\Throwable) {
-                // Fail-safe — processor failures skip the processor
+            } catch (Throwable $exception) {
+                $this->report(DeliveryException::processorFailed($processor::class, $exception), $entry);
             }
         }
 
         return $entry;
     }
 
-    private function dispatchToHandlers(LogEntry $entry): void
+    private function sampled(LogEntry $entry): bool
+    {
+        try {
+            return $this->sampler->shouldSample($entry);
+        } catch (Throwable $exception) {
+            $this->report(DeliveryException::samplerFailed($this->sampler::class, $exception), $entry);
+
+            return true;
+        }
+    }
+
+    private function dispatch(LogEntry $entry): void
     {
         foreach ($this->handlers as $handler) {
             try {
-                if ($handler->isHandling($entry)) {
-                    $handler->handle($entry);
+                if ($handler->isHandling($entry) && !$handler->handle($entry)) {
+                    $this->report(DeliveryException::notWritten($handler::class), $entry);
                 }
-            } catch (\Throwable) {
-                // Fail-safe — handler failures are silent
+            } catch (Throwable $exception) {
+                $this->report(DeliveryException::handlerFailed($handler::class, $exception), $entry);
             }
         }
     }
 
-    // ── Level Resolution ──────────────────────────────────────────────
-
-    private function resolveLevel(mixed $level): LogLevel
+    private function report(DeliveryException $failure, ?LogEntry $entry): void
     {
-        if ($level instanceof LogLevel) {
-            return $level;
+        if ($this->onFailure !== null) {
+            try {
+                ($this->onFailure)($failure, $entry);
+            } catch (Throwable) {
+                // The failure callback must not fail the code that logs either (ADR-002).
+            }
         }
-
-        if (is_string($level)) {
-            return LogLevel::fromPsr3String($level);
-        }
-
-        // PSR-3 allows string|Stringable for $level in log()
-        if ($level instanceof \Stringable) {
-            return LogLevel::fromPsr3String((string) $level);
-        }
-
-        return LogLevel::Debug;
     }
 }

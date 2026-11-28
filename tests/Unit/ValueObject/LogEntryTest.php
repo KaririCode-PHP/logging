@@ -5,238 +5,102 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Tests\Unit\ValueObject;
 
 use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\ValueObject\LogEntry;
-use KaririCode\Logging\ValueObject\TraceContext;
 use PHPUnit\Framework\TestCase;
 
 final class LogEntryTest extends TestCase
 {
-    // ── Construction ──────────────────────────────────────────────────
-
-    public function testMinimalConstruction(): void
+    public function testNowStampsTheCurrentTimeInUtc(): void
     {
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'Test message',
-        );
+        $before = new \DateTimeImmutable();
+        $entry = LogEntry::now(level: LogLevel::Notice, message: 'Started', channel: 'worker', context: ['job' => 7]);
+        $after = new \DateTimeImmutable();
 
-        self::assertSame(LogLevel::Info, $entry->getLevel());
-        self::assertSame('Test message', $entry->getMessage());
-        self::assertSame('default', $entry->getChannel());
-        self::assertSame([], $entry->getContext());
-        self::assertNull($entry->getTrace());
-        self::assertSame([], $entry->getExtra());
-        self::assertInstanceOf(\DateTimeImmutable::class, $entry->getTimestamp());
+        self::assertSame('UTC', $entry->timestamp->getTimezone()->getName());
+        self::assertGreaterThanOrEqual($before->getTimestamp(), $entry->timestamp->getTimestamp());
+        self::assertLessThanOrEqual($after->getTimestamp(), $entry->timestamp->getTimestamp());
+        self::assertSame(LogLevel::Notice, $entry->level);
+        self::assertSame('Started', $entry->message);
+        self::assertSame('worker', $entry->channel);
+        self::assertSame(['job' => 7], $entry->context);
+        self::assertSame([], $entry->extra);
+        self::assertNull($entry->trace);
     }
 
-    public function testFullConstruction(): void
+    public function testWithContextAddsKeysAndTheNewOnesWin(): void
     {
-        $timestamp = new \DateTimeImmutable('2026-01-15T10:30:00+00:00');
-        $trace = new TraceContext(traceId: 'aabb', spanId: 'ccdd');
+        $entry = Entries::at(context: ['a' => 1, 'b' => 2, 0 => 'zero'])->withTrace(Entries::trace());
+        $merged = $entry->withContext(['b' => 3, 'c' => 4, 0 => 'replaced']);
 
-        $entry = new LogEntry(
-            level: LogLevel::Error,
-            message: 'Something failed',
-            channel: 'http',
-            context: ['code' => 500],
-            trace: $trace,
-            extra: ['pid' => 1234],
-            timestamp: $timestamp,
-        );
-
-        self::assertSame(LogLevel::Error, $entry->getLevel());
-        self::assertSame('Something failed', $entry->getMessage());
-        self::assertSame('http', $entry->getChannel());
-        self::assertSame(['code' => 500], $entry->getContext());
-        self::assertSame($trace, $entry->getTrace());
-        self::assertSame(['pid' => 1234], $entry->getExtra());
-        self::assertSame($timestamp, $entry->getTimestamp());
+        self::assertSame(['a' => 1, 'b' => 3, 0 => 'replaced', 'c' => 4], $merged->context);
+        self::assertSame(['a' => 1, 'b' => 2, 0 => 'zero'], $entry->context, 'the original is unchanged');
+        self::assertSame($entry->trace, $merged->trace);
+        self::assertSame($entry->timestamp, $merged->timestamp);
+        self::assertSame($entry->level, $merged->level);
+        self::assertSame($entry->message, $merged->message);
+        self::assertSame($entry->channel, $merged->channel);
     }
 
-    public function testTimestampDefaultsToUtcNow(): void
+    public function testReplacingContextAndExtra(): void
     {
-        $before = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        $entry = new LogEntry(level: LogLevel::Debug, message: 'test');
-        $after = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $entry = Entries::at(context: ['a' => 1], extra: ['x' => 1]);
 
-        self::assertGreaterThanOrEqual($before, $entry->getTimestamp());
-        self::assertLessThanOrEqual($after, $entry->getTimestamp());
-        self::assertSame('UTC', $entry->getTimestamp()->getTimezone()->getName());
+        self::assertSame(['b' => 2], $entry->withReplacedContext(['b' => 2])->context);
+        self::assertSame(['x' => 1], $entry->withReplacedContext(['b' => 2])->extra);
+        self::assertSame(['y' => 2], $entry->withReplacedExtra(['y' => 2])->extra);
+        self::assertSame(['a' => 1], $entry->withReplacedExtra(['y' => 2])->context);
     }
 
-    // ── Immutability (ARFA P1) ────────────────────────────────────────
-
-    public function testWithContextReturnsNewInstance(): void
+    public function testWithExtraAddsFieldsAndTheNewOnesWin(): void
     {
-        $original = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: ['a' => 1],
-        );
+        $entry = Entries::at(context: ['a' => 1], extra: ['pid' => 1, 'host' => 'a']);
+        $merged = $entry->withExtra(['host' => 'b', 'memory' => 2]);
 
-        $modified = $original->withContext(['b' => 2]);
-
-        self::assertNotSame($original, $modified);
-        self::assertSame(['a' => 1], $original->getContext(), 'Original must not change');
-        self::assertSame(['a' => 1, 'b' => 2], $modified->getContext());
+        self::assertSame(['pid' => 1, 'host' => 'b', 'memory' => 2], $merged->extra);
+        self::assertSame(['a' => 1], $merged->context);
+        self::assertSame(['pid' => 1, 'host' => 'a'], $entry->extra);
     }
 
-    public function testWithContextMergesOverExistingKeys(): void
+    public function testWithTraceKeepsEverythingElse(): void
     {
-        $original = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: ['key' => 'old'],
-        );
+        $entry = Entries::at(context: ['a' => 1], extra: ['x' => 2]);
+        $traced = $entry->withTrace(Entries::trace());
 
-        $modified = $original->withContext(['key' => 'new']);
-        self::assertSame(['key' => 'new'], $modified->getContext());
-        self::assertSame(['key' => 'old'], $original->getContext());
+        self::assertSame(Entries::TRACE_ID, $traced->trace?->traceId);
+        self::assertNull($entry->trace);
+        self::assertSame(['a' => 1], $traced->context);
+        self::assertSame(['x' => 2], $traced->extra);
+        self::assertSame($entry->timestamp, $traced->timestamp);
+        self::assertSame('app', $traced->channel);
+        self::assertSame('Paid', $traced->message);
+        self::assertSame(LogLevel::Info, $traced->level);
     }
 
-    public function testWithTraceReturnsNewInstance(): void
-    {
-        $original = new LogEntry(level: LogLevel::Info, message: 'test');
-        $trace = new TraceContext(traceId: 'aabb', spanId: 'ccdd');
-
-        $modified = $original->withTrace($trace);
-
-        self::assertNotSame($original, $modified);
-        self::assertNull($original->getTrace(), 'Original must not change');
-        self::assertSame($trace, $modified->getTrace());
-    }
-
-    public function testWithExtraReturnsNewInstance(): void
-    {
-        $original = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            extra: ['host' => 'web-01'],
-        );
-
-        $modified = $original->withExtra(['pid' => 12345]);
-
-        self::assertNotSame($original, $modified);
-        self::assertSame(['host' => 'web-01'], $original->getExtra());
-        self::assertSame(['host' => 'web-01', 'pid' => 12345], $modified->getExtra());
-    }
-
-    public function testWithMethodsPreserveAllOtherFields(): void
-    {
-        $timestamp = new \DateTimeImmutable('2026-01-01T00:00:00Z');
-        $trace = new TraceContext(traceId: 'a', spanId: 'b');
-
-        $original = new LogEntry(
-            level: LogLevel::Warning,
-            message: 'preserve test',
-            channel: 'security',
-            context: ['ip' => '10.0.0.1'],
-            trace: $trace,
-            extra: ['node' => 'us-east'],
-            timestamp: $timestamp,
-        );
-
-        $modified = $original->withContext(['user' => 'admin']);
-
-        self::assertSame(LogLevel::Warning, $modified->getLevel());
-        self::assertSame('preserve test', $modified->getMessage());
-        self::assertSame('security', $modified->getChannel());
-        self::assertSame($trace, $modified->getTrace());
-        self::assertSame(['node' => 'us-east'], $modified->getExtra());
-        self::assertSame($timestamp, $modified->getTimestamp());
-    }
-
-    // ── PSR-3 Message Interpolation ───────────────────────────────────
-
-    public function testInterpolatedMessageReplacesPlaceholders(): void
-    {
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'User {user_id} logged in from {ip}',
-            context: ['user_id' => 42, 'ip' => '10.0.0.1'],
-        );
-
-        self::assertSame('User 42 logged in from 10.0.0.1', $entry->interpolatedMessage());
-    }
-
-    public function testInterpolatedMessageHandlesEmptyContext(): void
-    {
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'No placeholders here',
-        );
-
-        self::assertSame('No placeholders here', $entry->interpolatedMessage());
-    }
-
-    public function testInterpolatedMessageIgnoresNonScalarValues(): void
-    {
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'Data: {array_val}',
-            context: ['array_val' => [1, 2, 3]],
-        );
-
-        self::assertSame('Data: {array_val}', $entry->interpolatedMessage());
-    }
-
-    public function testInterpolatedMessageHandlesStringableObjects(): void
+    public function testPlaceholdersTakeTheContextValuesCastToString(): void
     {
         $stringable = new class implements \Stringable {
             public function __toString(): string
             {
-                return 'stringable_value';
+                return 'order #42';
             }
         };
+        $entry = Entries::at(message: '{user} paid {amount} ({rate}) for {what}: {yes}/{no}/{nothing} {list} {missing}', context: [
+            'user' => 'ana',
+            'amount' => 10,
+            'rate' => 1.5,
+            'what' => $stringable,
+            'yes' => true,
+            'no' => false,
+            'nothing' => null,
+            'list' => [1, 2],
+        ]);
 
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'Object: {obj}',
-            context: ['obj' => $stringable],
-        );
-
-        self::assertSame('Object: stringable_value', $entry->interpolatedMessage());
+        self::assertSame('ana paid 10 (1.5) for order #42: 1// {list} {missing}', $entry->interpolatedMessage());
     }
 
-    public function testInterpolatedMessageHandlesNullValues(): void
+    public function testAMessageWithoutContextIsReturnedAsIs(): void
     {
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'Value: {val}',
-            context: ['val' => null],
-        );
-
-        self::assertSame('Value: ', $entry->interpolatedMessage());
-    }
-
-    public function testInterpolatedMessageHandlesBooleans(): void
-    {
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'Flag: {enabled}',
-            context: ['enabled' => true],
-        );
-
-        self::assertSame('Flag: 1', $entry->interpolatedMessage());
-    }
-
-    // ── Readonly Class ────────────────────────────────────────────────
-
-    public function testClassIsReadonly(): void
-    {
-        $reflection = new \ReflectionClass(LogEntry::class);
-        self::assertTrue($reflection->isReadOnly());
-    }
-
-    public function testClassIsFinal(): void
-    {
-        $reflection = new \ReflectionClass(LogEntry::class);
-        self::assertTrue($reflection->isFinal());
-    }
-
-    public function testImplementsLogEntryContract(): void
-    {
-        $entry = new LogEntry(level: LogLevel::Info, message: 'test');
-        self::assertInstanceOf(\KaririCode\Logging\Contract\LogEntry::class, $entry);
+        self::assertSame('Paid {amount}', Entries::at(message: 'Paid {amount}')->interpolatedMessage());
     }
 }

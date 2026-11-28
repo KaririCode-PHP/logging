@@ -4,33 +4,40 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Processor;
 
-use KaririCode\Logging\Contract\LogEntry;
 use KaririCode\Logging\Contract\Processor;
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Processor: TimestampProcessor ────────────────────────────────────
+// Adds the entry's time as Unix milliseconds.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Enriches log entries with a high-resolution UTC timestamp.
+ * Adds the entry's own time as an integer of Unix milliseconds under
+ * `timestamp_unix_ms`, the form most collectors index and sort by, next
+ * to the RFC 3339 time the formatters already write. It reads the entry,
+ * not the clock, so both fields name the same instant.
  *
- * Replaces the entry's timestamp with a microsecond-precision
- * \DateTimeImmutable in UTC. Useful when entries are created without
- * explicit timestamps or when clock normalization is required.
+ * Preconditions: none.
  *
- * @package KaririCode\Logging\Processor
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $entry = (new TimestampProcessor())->process($entry);
+ *     $entry->extra['timestamp_unix_ms']; // 1795871655123
+ *
+ * References: ADR-001.
+ *
+ * @see https://www.php.net/manual/en/datetime.format.php
  */
-final class TimestampProcessor implements Processor
+final readonly class TimestampProcessor implements Processor
 {
-    public function __construct(
-        private readonly \DateTimeZone $timezone = new \DateTimeZone('UTC'),
-    ) {
-    }
-
+    #[\Override]
     public function process(LogEntry $entry): LogEntry
     {
-        $now = new \DateTimeImmutable('now', $this->timezone);
-
-        return $entry->withExtra([
-            'timestamp_unix_ms' => (int) ($now->format('U.u') * 1_000),
-        ]);
+        // "U" is seconds and "v" milliseconds: their digits together are the milliseconds.
+        return $entry->withExtra(['timestamp_unix_ms' => (int) $entry->timestamp->format('Uv')]);
     }
 }

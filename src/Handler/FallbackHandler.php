@@ -5,56 +5,62 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Handler;
 
 use KaririCode\Logging\Contract\Handler;
-use KaririCode\Logging\Contract\LogEntry;
+use KaririCode\Logging\ValueObject\LogEntry;
+use Throwable;
+
+// ── Handler: FallbackHandler ─────────────────────────────────────────
+// A second destination for the entries the first one loses.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Fail-safe handler with primary → fallback chain.
+ * Writes each entry to the primary handler and, when the primary does not
+ * want it, reports it was not written, or throws, to the fallback: a
+ * collector socket with a local file behind it. The entry is lost only
+ * when both fail; an exception from the fallback reaches the channel
+ * logger, which reports it.
  *
- * Attempts the primary handler first; on failure, falls back to the
- * secondary handler. This guarantees log delivery even when the preferred
- * destination (e.g., remote syslog) is temporarily unavailable.
+ * Preconditions: none.
  *
- * ## Failure Detection
+ * Thread-safety: immutable; both handlers keep their own state.
  *
- * A primary handler is considered "failed" when handle() returns false.
- * The FallbackHandler does NOT catch exceptions from the primary — per
- * the Handler contract, handlers MUST NOT throw.
+ * Side effects: the handlers'.
  *
- * ## Usage
+ * Example:
  *
- * ```php
- * $handler = new FallbackHandler(
- *     primary: new StreamHandler($socketSink, $jsonFormatter, LogLevel::Info),
- *     fallback: new StreamHandler($fileSink, $lineFormatter, LogLevel::Debug),
- * );
- * ```
+ *     $handler = new FallbackHandler(primary: $socketHandler, fallback: $fileHandler);
  *
- * @package KaririCode\Logging\Handler
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: ADR-002.
+ *
+ * @see https://learn.microsoft.com/en-us/azure/architecture/patterns/retry
  */
-final class FallbackHandler implements Handler
+final readonly class FallbackHandler implements Handler
 {
     public function __construct(
-        private readonly Handler $primary,
-        private readonly Handler $fallback,
-    ) {
-    }
+        private Handler $primary,
+        private Handler $fallback,
+    ) {}
 
+    #[\Override]
     public function handle(LogEntry $entry): bool
     {
-        if ($this->primary->handle($entry)) {
-            return true;
+        try {
+            if ($this->primary->isHandling($entry) && $this->primary->handle($entry)) {
+                return true;
+            }
+        } catch (Throwable) {
+            // The fallback exists for this case.
         }
 
-        return $this->fallback->handle($entry);
+        return $this->fallback->isHandling($entry) && $this->fallback->handle($entry);
     }
 
+    #[\Override]
     public function isHandling(LogEntry $entry): bool
     {
         return $this->primary->isHandling($entry) || $this->fallback->isHandling($entry);
     }
 
+    #[\Override]
     public function close(): void
     {
         $this->primary->close();

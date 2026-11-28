@@ -4,56 +4,72 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Processor;
 
-use KaririCode\Logging\Contract\LogEntry;
 use KaririCode\Logging\Contract\Processor;
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Processor: MemoryProcessor ───────────────────────────────────────
+// Adds the current and peak memory of the process.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Enriches log entries with current and peak memory usage.
+ * Adds the memory the process uses now and at its peak: in bytes under
+ * `memory_usage_bytes` and `memory_peak_bytes`, or, with
+ * `formatAsReadable`, as text such as "12.5 MB" under `memory_usage` and
+ * `memory_peak`. `realUsage` counts the memory taken from the system
+ * rather than the memory PHP's allocator has handed out.
  *
- * Adds memory_usage_bytes and memory_peak_bytes to the entry's extra
- * data. Useful for detecting memory leaks and profiling request lifecycles.
+ * Preconditions: none.
  *
- * @package KaririCode\Logging\Processor
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Thread-safety: immutable.
+ *
+ * Side effects: reads the process's memory counters.
+ *
+ * Example:
+ *
+ *     $entry = (new MemoryProcessor(formatAsReadable: true))->process($entry);
+ *     $entry->extra['memory_peak']; // "24 MB"
+ *
+ * References: ADR-001; PHP manual, memory_get_usage().
+ *
+ * @see https://www.php.net/manual/en/function.memory-get-usage.php
  */
-final class MemoryProcessor implements Processor
+final readonly class MemoryProcessor implements Processor
 {
-    public function __construct(
-        private readonly bool $realUsage = true,
-        private readonly bool $formatAsReadable = false,
-    ) {
-    }
+    private const array LARGER_UNITS = ['KB', 'MB', 'GB', 'TB'];
 
+    public function __construct(
+        private bool $realUsage = true,
+        private bool $formatAsReadable = false,
+    ) {}
+
+    #[\Override]
     public function process(LogEntry $entry): LogEntry
     {
         $current = memory_get_usage($this->realUsage);
         $peak = memory_get_peak_usage($this->realUsage);
 
         if ($this->formatAsReadable) {
-            return $entry->withExtra([
-                'memory_usage' => $this->formatBytes($current),
-                'memory_peak' => $this->formatBytes($peak),
-            ]);
+            return $entry->withExtra(['memory_usage' => self::readable($current), 'memory_peak' => self::readable($peak)]);
         }
 
-        return $entry->withExtra([
-            'memory_usage_bytes' => $current,
-            'memory_peak_bytes' => $peak,
-        ]);
+        return $entry->withExtra(['memory_usage_bytes' => $current, 'memory_peak_bytes' => $peak]);
     }
 
-    private function formatBytes(int $bytes): string
+    /** A size as MemoryProcessor writes it: "512 B", "1.5 KB", "12.25 MB". */
+    public static function readable(int $bytes): string
     {
-        $units = ['B', 'KB', 'MB', 'GB'];
         $value = (float) $bytes;
-        $unit = 0;
+        $unit = 'B';
 
-        while ($value >= 1024 && $unit < 3) {
-            $value /= 1024;
-            ++$unit;
+        foreach (self::LARGER_UNITS as $larger) {
+            if ($value < 1024.0) {
+                break;
+            }
+
+            $value /= 1024.0;
+            $unit = $larger;
         }
 
-        return round($value, 2) . ' ' . $units[$unit];
+        return (string) round($value, 2) . ' ' . $unit;
     }
 }

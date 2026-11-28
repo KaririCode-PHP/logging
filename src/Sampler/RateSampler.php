@@ -4,74 +4,78 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Sampler;
 
-use KaririCode\Logging\Contract\LogEntry;
 use KaririCode\Logging\Contract\Sampler;
 use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Exception\ConfigurationException;
+use KaririCode\Logging\ValueObject\LogEntry;
+use Random\Randomizer;
+use Throwable;
+
+// ── Sampler: RateSampler ─────────────────────────────────────────────
+// Keeps a fixed share of the entries of each level.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Rate-based sampler — percentage-based per-level sampling.
+ * Keeps a fixed share of routine entries, chosen at random: `levelRates`
+ * maps PSR-3 level names to a rate from 0.0 (drop all) to 1.0 (keep all),
+ * and levels it does not name use `defaultRate`. Errors and above, and
+ * entries with an exception in their context, are always kept.
  *
- * Configures a sampling rate (0.0–1.0) per log level. Entries at ERROR
- * and above are always sampled (100%) regardless of configuration.
+ * Preconditions: keys of `levelRates` are PSR-3 level names (otherwise
+ * InvalidLevelException); every rate is from 0.0 to 1.0 (otherwise
+ * ConfigurationException). Tests pass a seeded Randomizer.
  *
- * ## Configuration Example
+ * Thread-safety: immutable; the randomizer's engine advances.
  *
- * ```php
- * $sampler = new RateSampler([
- *     LogLevel::Debug   => 0.01,  // 1% of debug entries
- *     LogLevel::Info    => 0.10,  // 10% of info entries
- *     LogLevel::Warning => 0.50,  // 50% of warnings
- * ]);
- * ```
+ * Side effects: draws from the randomizer.
  *
- * Levels not configured use the default rate (1.0 = 100%).
+ * Example:
  *
- * @package KaririCode\Logging\Sampler
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ *     $sampler = new RateSampler(levelRates: ['debug' => 0.01, 'info' => 0.1]); // warnings and above all kept
+ *
+ * References: ADR-001; PHP manual, Random\Randomizer::nextFloat().
+ *
+ * @see https://www.php.net/manual/en/random-randomizer.nextfloat.php
  */
-final class RateSampler implements Sampler
+final readonly class RateSampler implements Sampler
 {
-    /** @var array<string, float> Level name → sampling rate */
-    private readonly array $rates;
+    /** @var array<string, float> rate per PSR-3 level name */
+    private array $rates;
 
-    /** @param array<LogLevel, float> $levelRates */
+    /** @param array<array-key, float> $levelRates rate per PSR-3 level name */
     public function __construct(
         array $levelRates = [],
-        private readonly float $defaultRate = 1.0,
+        private float $defaultRate = 1.0,
+        private Randomizer $randomizer = new Randomizer(),
     ) {
         $rates = [];
+
         foreach ($levelRates as $level => $rate) {
-            $rates[$level->toPsr3String()] = max(0.0, min(1.0, $rate));
+            $rates[LogLevel::fromPsr3String((string) $level)->toPsr3String()] = self::rate($rate);
         }
+
+        self::rate($defaultRate);
         $this->rates = $rates;
     }
 
+    #[\Override]
     public function shouldSample(LogEntry $entry): bool
     {
-        $level = $entry->getLevel();
-
-        // Error and above are always sampled
-        if ($level->isError()) {
+        if ($entry->level->isError() || ($entry->context['exception'] ?? null) instanceof Throwable) {
             return true;
         }
 
-        // Entries with exception context are always sampled
-        $context = $entry->getContext();
-        if (isset($context['exception']) && $context['exception'] instanceof \Throwable) {
-            return true;
+        $rate = $this->rates[$entry->level->toPsr3String()] ?? $this->defaultRate;
+
+        return $rate >= 1.0 || ($rate > 0.0 && $this->randomizer->nextFloat() < $rate);
+    }
+
+    private static function rate(float $rate): float
+    {
+        if (!($rate >= 0.0 && $rate <= 1.0)) {
+            throw ConfigurationException::invalidSetting('RateSampler', 'every rate must be from 0.0 to 1.0');
         }
 
-        $rate = $this->rates[$level->toPsr3String()] ?? $this->defaultRate;
-
-        if ($rate >= 1.0) {
-            return true;
-        }
-
-        if ($rate <= 0.0) {
-            return false;
-        }
-
-        return (mt_rand() / mt_getrandmax()) < $rate;
+        return $rate;
     }
 }

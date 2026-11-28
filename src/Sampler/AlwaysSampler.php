@@ -4,21 +4,34 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Sampler;
 
-use KaririCode\Logging\Contract\LogEntry;
 use KaririCode\Logging\Contract\Sampler;
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Sampler: AlwaysSampler ───────────────────────────────────────────
+// Keeps every entry: the default of a channel.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Always-sample strategy — 100% of entries are processed.
+ * Keeps every entry; a channel logger uses it when no sampler is given,
+ * so sampling is something a channel opts into.
  *
- * Default sampler for all channels. Use when log volume is manageable
- * or when no entries should be dropped.
+ * Preconditions: none.
  *
- * @package KaririCode\Logging\Sampler
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $logger = new ChannelLogger(channel: 'audit', handlers: [$handler], sampler: new AlwaysSampler());
+ *
+ * References: ADR-001.
+ *
+ * @see https://opentelemetry.io/docs/concepts/sampling/
  */
-final class AlwaysSampler implements Sampler
+final readonly class AlwaysSampler implements Sampler
 {
+    #[\Override]
     public function shouldSample(LogEntry $entry): bool
     {
         return true;

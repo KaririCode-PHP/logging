@@ -5,125 +5,89 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Tests\Unit\Enum;
 
 use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Exception\InvalidLevelException;
+use KaririCode\Logging\Exception\LogCode;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\InvalidArgumentException;
+use Psr\Log\LogLevel as PsrLevel;
 
 final class LogLevelTest extends TestCase
 {
-    // ── Severity Codes ────────────────────────────────────────────────
-
-    public function testSeverityCodesMatchRfc5424(): void
+    public function testSeverityCodesFollowRfc5424(): void
     {
-        $expected = [
-            LogLevel::Emergency => 0,
-            LogLevel::Alert     => 1,
-            LogLevel::Critical  => 2,
-            LogLevel::Error     => 3,
-            LogLevel::Warning   => 4,
-            LogLevel::Notice    => 5,
-            LogLevel::Info      => 6,
-            LogLevel::Debug     => 7,
-        ];
+        $codes = [];
 
-        foreach ($expected as $level => $code) {
-            self::assertSame($code, $level->toSeverityCode(), $level->name);
+        foreach (LogLevel::cases() as $level) {
+            $codes[$level->name] = $level->toSeverityCode();
         }
+
+        self::assertSame(['Emergency' => 0, 'Alert' => 1, 'Critical' => 2, 'Error' => 3, 'Warning' => 4, 'Notice' => 5, 'Info' => 6, 'Debug' => 7], $codes);
     }
 
-    // ── PSR-3 Strings ─────────────────────────────────────────────────
-
-    public function testPsr3StringsAreLowercase(): void
+    public function testNamesAreThoseOfPsr3(): void
     {
-        $expected = [
-            LogLevel::Emergency => 'emergency',
-            LogLevel::Alert     => 'alert',
-            LogLevel::Critical  => 'critical',
-            LogLevel::Error     => 'error',
-            LogLevel::Warning   => 'warning',
-            LogLevel::Notice    => 'notice',
-            LogLevel::Info      => 'info',
-            LogLevel::Debug     => 'debug',
-        ];
-
-        foreach ($expected as $level => $string) {
-            self::assertSame($string, $level->toPsr3String(), $level->name);
-        }
+        self::assertSame(
+            [PsrLevel::EMERGENCY, PsrLevel::ALERT, PsrLevel::CRITICAL, PsrLevel::ERROR, PsrLevel::WARNING, PsrLevel::NOTICE, PsrLevel::INFO, PsrLevel::DEBUG],
+            array_map(static fn(LogLevel $level): string => $level->toPsr3String(), LogLevel::cases()),
+        );
     }
 
-    // ── isAtLeast ─────────────────────────────────────────────────────
-
-    public function testIsAtLeastReturnsTrueForEqualLevel(): void
+    public function testNamesAreReadInAnyCaseAndWithoutSurroundingSpace(): void
     {
-        self::assertTrue(LogLevel::Error->isAtLeast(LogLevel::Error));
-    }
+        self::assertSame(LogLevel::Warning, LogLevel::fromPsr3String('WARNING'));
+        self::assertSame(LogLevel::Info, LogLevel::fromPsr3String(' info '));
+        self::assertSame(LogLevel::Emergency, LogLevel::fromPsr3String('Emergency'));
 
-    public function testIsAtLeastReturnsTrueForMoreSevere(): void
-    {
-        self::assertTrue(LogLevel::Emergency->isAtLeast(LogLevel::Error));
-    }
-
-    public function testIsAtLeastReturnsFalseForLessSevere(): void
-    {
-        self::assertFalse(LogLevel::Debug->isAtLeast(LogLevel::Error));
-    }
-
-    // ── isError ───────────────────────────────────────────────────────
-
-    public function testIsErrorForErrorLevels(): void
-    {
-        self::assertTrue(LogLevel::Emergency->isError());
-        self::assertTrue(LogLevel::Alert->isError());
-        self::assertTrue(LogLevel::Critical->isError());
-        self::assertTrue(LogLevel::Error->isError());
-    }
-
-    public function testIsErrorReturnsFalseForNonErrors(): void
-    {
-        self::assertFalse(LogLevel::Warning->isError());
-        self::assertFalse(LogLevel::Notice->isError());
-        self::assertFalse(LogLevel::Info->isError());
-        self::assertFalse(LogLevel::Debug->isError());
-    }
-
-    // ── fromPsr3String ────────────────────────────────────────────────
-
-    public function testFromPsr3StringRoundTrips(): void
-    {
         foreach (LogLevel::cases() as $level) {
             self::assertSame($level, LogLevel::fromPsr3String($level->toPsr3String()));
         }
     }
 
-    public function testFromPsr3StringIsCaseInsensitive(): void
+    public function testAnUnknownNameThrowsThePsr3Exception(): void
     {
-        self::assertSame(LogLevel::Error, LogLevel::fromPsr3String('ERROR'));
-        self::assertSame(LogLevel::Info, LogLevel::fromPsr3String('  Info  '));
+        try {
+            LogLevel::fromPsr3String('verbose');
+            self::fail('expected InvalidLevelException');
+        } catch (InvalidArgumentException $e) {
+            self::assertInstanceOf(InvalidLevelException::class, $e);
+            self::assertSame(LogCode::UnknownLevel, $e->errorCode);
+            self::assertSame('[LOG_2901] Unknown log level "verbose"; use one of the eight PSR-3 levels.', $e->getMessage());
+        }
     }
 
-    public function testFromPsr3StringThrowsOnUnknown(): void
-    {
-        $this->expectException(\ValueError::class);
-        LogLevel::fromPsr3String('fatal');
-    }
-
-    // ── fromSeverityCode ──────────────────────────────────────────────
-
-    public function testFromSeverityCodeRoundTrips(): void
+    public function testSeverityCodesRoundTrip(): void
     {
         foreach (LogLevel::cases() as $level) {
             self::assertSame($level, LogLevel::fromSeverityCode($level->toSeverityCode()));
         }
     }
 
-    public function testFromSeverityCodeThrowsOnInvalid(): void
+    public function testCodesOutsideZeroToSevenAreRejected(): void
     {
-        $this->expectException(\ValueError::class);
-        LogLevel::fromSeverityCode(99);
+        foreach ([-1, 8] as $code) {
+            try {
+                LogLevel::fromSeverityCode($code);
+                self::fail("expected InvalidLevelException for {$code}");
+            } catch (InvalidLevelException $e) {
+                self::assertSame(LogCode::UnknownSeverity, $e->errorCode);
+                self::assertSame("[LOG_2902] Unknown RFC 5424 severity {$code}; use 0 to 7.", $e->getMessage());
+            }
+        }
     }
 
-    // ── Enum Completeness ─────────────────────────────────────────────
-
-    public function testExactlyEightCases(): void
+    public function testAtLeastComparesSeverity(): void
     {
-        self::assertCount(8, LogLevel::cases());
+        self::assertTrue(LogLevel::Error->isAtLeast(LogLevel::Warning));
+        self::assertTrue(LogLevel::Error->isAtLeast(LogLevel::Error));
+        self::assertFalse(LogLevel::Warning->isAtLeast(LogLevel::Error));
+        self::assertTrue(LogLevel::Emergency->isAtLeast(LogLevel::Debug));
+        self::assertFalse(LogLevel::Debug->isAtLeast(LogLevel::Info));
+    }
+
+    public function testErrorsAreErrorAndTheLevelsAboveIt(): void
+    {
+        $errors = array_filter(LogLevel::cases(), static fn(LogLevel $level): bool => $level->isError());
+
+        self::assertSame([LogLevel::Emergency, LogLevel::Alert, LogLevel::Critical, LogLevel::Error], array_values($errors));
     }
 }

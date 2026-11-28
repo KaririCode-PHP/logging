@@ -4,50 +4,63 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Handler;
 
+use Countable;
 use KaririCode\Logging\Contract\Handler;
-use KaririCode\Logging\Contract\LogEntry;
 use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Exception\ConfigurationException;
+use KaririCode\Logging\ValueObject\LogEntry;
+use Throwable;
+
+// ── Handler: BufferedHandler ─────────────────────────────────────────
+// Holds entries and writes them in batches or on a serious one.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Buffered handler — accumulates entries and flushes in batches.
+ * Holds the entries its target wants and writes them together: when the
+ * buffer reaches `bufferSize`, when an entry at `flushLevel` or above
+ * arrives (so the context of an error is written with it), on close() and
+ * when the handler is destroyed. flush() writes every held entry even if
+ * some fail, and reports whether all were written.
  *
- * Wraps a target handler, buffering entries until the buffer size is
- * reached or close()/flush() is called. Reduces I/O syscalls for
- * high-frequency logging scenarios.
+ * Preconditions: `bufferSize` is at least 1; ConfigurationException
+ * otherwise.
  *
- * ## Flush Triggers
+ * Thread-safety: holds a buffer; one instance per process or worker. A
+ * long-running worker should call close() at the end of each job, or the
+ * buffer outlives it.
  *
- * 1. Buffer reaches bufferSize capacity
- * 2. An entry at flushLevel (ERROR by default) or above is logged
- * 3. close() is called (shutdown)
- * 4. flush() is called explicitly
+ * Side effects: the target's, when it flushes.
  *
- * ## Register Shutdown
+ * Example:
  *
- * Always register a shutdown function to flush remaining entries:
+ *     $handler = new BufferedHandler(target: $fileHandler, bufferSize: 100, flushLevel: LogLevel::Error);
  *
- * ```php
- * $handler = new BufferedHandler($targetHandler, bufferSize: 100);
- * register_shutdown_function(fn() => $handler->close());
- * ```
+ * References: ADR-002.
  *
- * @package KaririCode\Logging\Handler
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * @see https://www.php.net/manual/en/class.countable.php
  */
-final class BufferedHandler implements Handler
+final class BufferedHandler implements Handler, Countable
 {
     /** @var list<LogEntry> */
     private array $buffer = [];
 
     public function __construct(
-        private readonly Handler $targetHandler,
+        private readonly Handler $target,
         private readonly int $bufferSize = 50,
         private readonly LogLevel $flushLevel = LogLevel::Error,
-        private readonly bool $flushOnOverflow = true,
     ) {
+        if ($bufferSize < 1) {
+            throw ConfigurationException::invalidSetting('BufferedHandler', 'bufferSize must be at least 1');
+        }
     }
 
+    /** flush() catches what the target throws, so the destructor never throws. */
+    public function __destruct()
+    {
+        $this->flush();
+    }
+
+    #[\Override]
     public function handle(LogEntry $entry): bool
     {
         if (!$this->isHandling($entry)) {
@@ -56,54 +69,47 @@ final class BufferedHandler implements Handler
 
         $this->buffer[] = $entry;
 
-        // Flush on high-severity entry
-        if ($entry->getLevel()->isAtLeast($this->flushLevel)) {
-            $this->flush();
-
-            return true;
-        }
-
-        // Flush on buffer overflow
-        if (count($this->buffer) >= $this->bufferSize) {
-            $this->flush();
+        if ($entry->level->isAtLeast($this->flushLevel) || count($this->buffer) >= $this->bufferSize) {
+            return $this->flush();
         }
 
         return true;
     }
 
+    #[\Override]
     public function isHandling(LogEntry $entry): bool
     {
-        return $this->targetHandler->isHandling($entry);
+        return $this->target->isHandling($entry);
     }
 
+    #[\Override]
     public function close(): void
     {
         $this->flush();
-        $this->targetHandler->close();
+        $this->target->close();
     }
 
-    /**
-     * Flushes all buffered entries to the target handler.
-     */
-    public function flush(): void
+    /** Writes and empties the buffer; true when every entry was written. */
+    public function flush(): bool
     {
-        if ([] === $this->buffer) {
-            return;
-        }
-
         $entries = $this->buffer;
         $this->buffer = [];
+        $written = true;
 
         foreach ($entries as $entry) {
             try {
-                $this->targetHandler->handle($entry);
-            } catch (\Throwable) {
-                // Fail-safe — drop entry silently on handler failure
+                $written = $this->target->handle($entry) && $written;
+            } catch (Throwable) {
+                $written = false;
             }
         }
+
+        return $written;
     }
 
-    public function getBufferCount(): int
+    /** The entries held now. */
+    #[\Override]
+    public function count(): int
     {
         return count($this->buffer);
     }

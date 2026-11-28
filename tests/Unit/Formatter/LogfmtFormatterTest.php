@@ -6,92 +6,100 @@ namespace KaririCode\Logging\Tests\Unit\Formatter;
 
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Formatter\LogfmtFormatter;
-use KaririCode\Logging\ValueObject\LogEntry;
-use KaririCode\Logging\ValueObject\TraceContext;
+use KaririCode\Logging\Tests\Unit\Double\Entries;
 use PHPUnit\Framework\TestCase;
 
 final class LogfmtFormatterTest extends TestCase
 {
-    private LogfmtFormatter $formatter;
+    private const string PREFIX = 'ts=2026-11-28T13:14:15.123+00:00 level=info channel=app ';
 
-    protected function setUp(): void
+    public function testWritesKeyValuePairs(): void
     {
-        $this->formatter = new LogfmtFormatter();
+        self::assertSame(
+            'ts=2026-11-28T13:14:15.123+00:00 level=debug channel=app msg=Paid order=42' . "\n",
+            new LogfmtFormatter()->format(Entries::at(level: LogLevel::Debug, context: ['order' => 42])),
+        );
     }
 
-    public function testOutputEndsWithNewline(): void
+    public function testValuesAreQuotedWhenTheyMustBe(): void
     {
-        $entry = new LogEntry(level: LogLevel::Info, message: 'test');
-        self::assertStringEndsWith("\n", $this->formatter->format($entry));
+        $line = new LogfmtFormatter()->format(Entries::at(message: 'User logged in', context: [
+            'empty' => '',
+            'equals' => 'a=b',
+            'quote' => 'say "hi"',
+            'backslash' => 'C:\temp',
+            'unicode' => 'José',
+            'tab' => "a\tb",
+            'plain' => 'x-1_y.z:/@+!',
+        ]));
+
+        self::assertSame(
+            self::PREFIX . 'msg="User logged in" empty="" equals="a=b" quote="say \"hi\"" backslash="C:\\\\temp" unicode="José" tab="a\tb" plain=x-1_y.z:/@+!' . "\n",
+            $line,
+        );
     }
 
-    public function testContainsMandatoryKeys(): void
+    public function testALineBreakInAValueCannotStartAForgedRecord(): void
     {
-        $entry = new LogEntry(level: LogLevel::Info, message: 'hello', channel: 'app');
-        $output = trim($this->formatter->format($entry));
+        $line = new LogfmtFormatter()->format(Entries::at(message: "paid\nts=2026 level=emergency msg=forged \u{202E}"));
 
-        self::assertStringContainsString('ts=', $output);
-        self::assertStringContainsString('level=info', $output);
-        self::assertStringContainsString('channel=app', $output);
-        self::assertStringContainsString('msg=hello', $output);
+        self::assertSame(1, substr_count($line, "\n"));
+        self::assertSame(self::PREFIX . 'msg="paid\nts=2026 level=emergency msg=forged \u202e"' . "\n", $line);
     }
 
-    public function testMessageWithSpacesIsQuoted(): void
+    public function testScalarsAreWrittenAsText(): void
     {
-        $entry = new LogEntry(level: LogLevel::Info, message: 'hello world');
-        $output = trim($this->formatter->format($entry));
-
-        self::assertStringContainsString('msg="hello world"', $output);
+        self::assertSame(
+            self::PREFIX . 'msg=Paid yes=true no=false nothing="" int=-3 float=1.5 whole=2' . "\n",
+            new LogfmtFormatter()->format(Entries::at(context: ['yes' => true, 'no' => false, 'nothing' => null, 'int' => -3, 'float' => 1.5, 'whole' => 2.0])),
+        );
     }
 
-    public function testContextFieldsFlattened(): void
+    public function testMapsBecomeDottedKeysAndListsJson(): void
     {
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: ['user_id' => 42, 'action' => 'login'],
+        self::assertSame(
+            self::PREFIX . 'msg=Paid user.id=7 user.address.city=Crato tags="[\"a\",\"b\"]" none=[]' . "\n",
+            new LogfmtFormatter()->format(Entries::at(context: ['user' => ['id' => 7, 'address' => ['city' => 'Crato']], 'tags' => ['a', 'b'], 'none' => []])),
+        );
+    }
+
+    public function testContextCannotReplaceTheRecordFields(): void
+    {
+        $line = new LogfmtFormatter()->format(
+            Entries::at(context: ['level' => 'emergency', 'msg' => 'forged', 'ts' => 'x', 'channel' => 'y', 'trace_id' => 'z'], extra: ['level' => 'alert', 'pid' => 7])
+                ->withTrace(Entries::trace()),
         );
 
-        $output = trim($this->formatter->format($entry));
-
-        self::assertStringContainsString('user_id=42', $output);
-        self::assertStringContainsString('action=login', $output);
-    }
-
-    public function testTraceFieldsIncluded(): void
-    {
-        $trace = new TraceContext(traceId: 'aabb', spanId: 'ccdd');
-        $entry = new LogEntry(level: LogLevel::Info, message: 'test', trace: $trace);
-
-        $output = trim($this->formatter->format($entry));
-
-        self::assertStringContainsString('trace_id=aabb', $output);
-        self::assertStringContainsString('span_id=ccdd', $output);
-    }
-
-    public function testBooleanValues(): void
-    {
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: ['active' => true, 'deleted' => false],
+        self::assertSame(
+            self::PREFIX . 'msg=Paid trace_id=' . Entries::TRACE_ID . ' span_id=' . Entries::SPAN_ID
+            . ' context.level=emergency context.msg=forged context.ts=x context.channel=y context.trace_id=z extra.level=alert pid=7' . "\n",
+            $line,
         );
-
-        $output = trim($this->formatter->format($entry));
-        self::assertStringContainsString('active=true', $output);
-        self::assertStringContainsString('deleted=false', $output);
     }
 
-    public function testFormatBatchConcatenates(): void
+    public function testExtraFieldsFollowTheContext(): void
     {
-        $entries = [
-            new LogEntry(level: LogLevel::Info, message: 'first'),
-            new LogEntry(level: LogLevel::Error, message: 'second'),
-        ];
+        self::assertSame(
+            self::PREFIX . 'msg=Paid order=1 extra.order=2 host=web' . "\n",
+            new LogfmtFormatter()->format(Entries::at(context: ['order' => 1], extra: ['order' => 2, 'host' => 'web'])),
+        );
+    }
 
-        $output = $this->formatter->formatBatch($entries);
-        $lines = array_filter(explode("\n", $output));
+    public function testKeysKeepOnlySafeCharacters(): void
+    {
+        self::assertSame(
+            self::PREFIX . 'msg=Paid user_name=ana a_b_c=1 _=empty 0=zero' . "\n",
+            new LogfmtFormatter()->format(Entries::at(context: ['user name' => 'ana', "a=b\nc" => 1, '' => 'empty', 0 => 'zero'])),
+        );
+    }
 
-        self::assertCount(2, $lines);
+    public function testABatchIsTheLinesInOrder(): void
+    {
+        $formatter = new LogfmtFormatter();
+
+        self::assertSame(
+            $formatter->format(Entries::at(message: 'one')) . $formatter->format(Entries::at(message: 'two')),
+            $formatter->formatBatch([Entries::at(message: 'one'), Entries::at(message: 'two')]),
+        );
     }
 }

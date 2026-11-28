@@ -4,42 +4,37 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Contract;
 
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Contract: Formatter ──────────────────────────────────────────────
+// Turns an entry into the text a sink writes.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Log entry formatter — converts LogEntry to a serialized string.
+ * Turns an entry into one record of text, newline included: JSON, a
+ * human-readable line, logfmt. A formatter writes every field so that no
+ * value can end the record or start a forged one (ADR-005).
  *
- * Formatters are stateless transformers: LogEntry → string. Each handler
- * owns one formatter. The formatter controls the wire format (JSON, line,
- * logfmt) while the handler controls the destination.
+ * Preconditions: format() never throws for an entry the package built;
+ * values it cannot encode are replaced by a marker.
  *
- * ## Format Responsibility
+ * Thread-safety: implementations are stateless.
  *
- * | Formatter       | Output Format              | Use Case              |
- * |-----------------|----------------------------|-----------------------|
- * | JsonFormatter   | `{"level":"info",...}\n`   | Production, ELK/Loki  |
- * | LineFormatter   | `[2026-02-28 12:00] INFO`  | Development, humans   |
- * | LogfmtFormatter | `level=info msg=...`       | 12-factor, Heroku     |
+ * Side effects: none.
  *
- * @package KaririCode\Logging\Contract
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Example:
+ *
+ *     $line = (new LogfmtFormatter())->format($entry); // ts=… level=info channel=app msg="Paid" order=42\n
+ *
+ * References: ADR-005; CWE-117.
+ *
+ * @see https://cwe.mitre.org/data/definitions/117.html
  */
 interface Formatter
 {
-    /**
-     * Formats a log entry into a string representation.
-     *
-     * The returned string MUST include a trailing newline unless the
-     * formatter explicitly documents otherwise.
-     */
+    /** One record, ending in "\n". */
     public function format(LogEntry $entry): string;
 
-    /**
-     * Formats a batch of log entries.
-     *
-     * Default behavior: concatenate individual format() calls.
-     * Batch-aware formatters (e.g., JSON array) MAY override.
-     *
-     * @param list<LogEntry> $entries
-     */
+    /** @param list<LogEntry> $entries the records one after another */
     public function formatBatch(array $entries): string;
 }

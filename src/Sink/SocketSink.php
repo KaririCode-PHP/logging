@@ -5,106 +5,112 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Sink;
 
 use KaririCode\Logging\Contract\Sink;
+use KaririCode\Logging\Exception\ConfigurationException;
+
+// ── Sink: SocketSink ─────────────────────────────────────────────────
+// A TCP, UDP or Unix socket to a log collector.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Socket-based sink — writes log data via TCP or UDP.
+ * Writes records to a log collector over a socket: `host` may carry a
+ * transport (`udp://collector`, `unix:///run/log.sock`; TCP when it has
+ * none). The socket opens on the first write with `timeout` for the
+ * connection and for each write, persistent across requests when
+ * `persistent` is on. A failed write closes the socket, so the next write
+ * reconnects; failures return false and add to failures().
  *
- * Supports remote syslog servers, Logstash TCP input, Fluentd,
- * and any service accepting newline-delimited text over a socket.
+ * Preconditions: `host` is not empty; `port` is 0 (Unix sockets) to
+ * 65535; `timeout` is above 0. ConfigurationException otherwise.
  *
- * ## Connection Management
+ * Thread-safety: holds one socket; one instance per process or worker.
  *
- * Uses persistent connections by default (pfsockopen) to amortize
- * TCP handshake cost. Falls back to non-persistent on failure.
+ * Side effects: connects to the collector and writes to it.
  *
- * ## UDP vs TCP
+ * Example:
  *
- * - UDP (udp://): Fire-and-forget, no connection overhead, may lose data
- * - TCP (tcp://): Reliable delivery, connection overhead, backpressure
+ *     $handler = new StreamHandler(sink: new SocketSink(host: 'tcp://logs.internal', port: 5170), formatter: new JsonFormatter());
  *
- * @package KaririCode\Logging\Sink
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: ADR-002; PHP manual, fsockopen() and stream_set_timeout().
+ *
+ * @see https://www.php.net/manual/en/function.fsockopen.php
  */
 final class SocketSink implements Sink
 {
     /** @var resource|null */
     private mixed $socket = null;
 
-    private int $errorCount = 0;
+    private int $failures = 0;
 
-    /**
-     * @param string $host     Host with scheme (e.g., 'tcp://127.0.0.1', 'udp://logs.example.com')
-     * @param int    $port     Port number
-     * @param float  $timeout  Connection timeout in seconds
-     */
     public function __construct(
         private readonly string $host,
         private readonly int $port,
         private readonly float $timeout = 5.0,
         private readonly bool $persistent = true,
     ) {
+        if ($host === '' || $port < 0 || $port > 65535 || $timeout <= 0.0) {
+            throw ConfigurationException::invalidSetting('SocketSink', 'the host must not be empty, the port must be 0 to 65535 and the timeout above 0');
+        }
     }
 
+    #[\Override]
     public function write(string $data): bool
     {
-        $socket = $this->acquireSocket();
-        if (null === $socket) {
-            return false;
+        $socket = $this->connect();
+
+        if ($socket !== null && StreamWriter::writeAll($socket, $data)) {
+            return true;
         }
 
-        $written = @fwrite($socket, $data);
-        if (false === $written) {
-            ++$this->errorCount;
-            $this->close();
+        ++$this->failures;
+        $this->close();
 
-            return false;
-        }
-
-        return true;
+        return false;
     }
 
+    #[\Override]
     public function flush(): void
     {
-        if (null !== $this->socket && is_resource($this->socket)) {
+        if ($this->socket !== null) {
             fflush($this->socket);
         }
     }
 
+    #[\Override]
     public function close(): void
     {
-        if (null !== $this->socket && is_resource($this->socket)) {
-            fclose($this->socket);
-            $this->socket = null;
+        $socket = $this->socket;
+        $this->socket = null;
+
+        if ($socket !== null) {
+            fclose($socket);
         }
     }
 
-    // ── Socket Management ─────────────────────────────────────────────
+    /** Writes that failed since the sink was built, connection failures included. */
+    public function failures(): int
+    {
+        return $this->failures;
+    }
 
     /** @return resource|null */
-    private function acquireSocket(): mixed
+    private function connect(): mixed
     {
-        if (null !== $this->socket && is_resource($this->socket)) {
+        if ($this->socket !== null) {
             return $this->socket;
         }
 
-        $errorCode = 0;
-        $errorMessage = '';
-        $address = $this->host . ':' . $this->port;
-
         $socket = $this->persistent
-            ? @pfsockopen($this->host, $this->port, $errorCode, $errorMessage, $this->timeout)
-            : @fsockopen($this->host, $this->port, $errorCode, $errorMessage, $this->timeout);
+            ? @pfsockopen(hostname: $this->host, port: $this->port, error_code: $errorCode, error_message: $errorMessage, timeout: $this->timeout)
+            : @fsockopen(hostname: $this->host, port: $this->port, error_code: $errorCode, error_message: $errorMessage, timeout: $this->timeout);
 
-        if (false === $socket) {
-            ++$this->errorCount;
-
+        if ($socket === false) {
             return null;
         }
 
-        stream_set_timeout($socket, (int) $this->timeout);
+        $seconds = (int) $this->timeout;
+        stream_set_timeout(stream: $socket, seconds: $seconds, microseconds: (int) (($this->timeout - (float) $seconds) * 1e6));
         $this->socket = $socket;
 
-        return $this->socket;
+        return $socket;
     }
 }

@@ -6,29 +6,40 @@ namespace KaririCode\Logging\Sink;
 
 use KaririCode\Logging\Contract\Sink;
 
+// ── Sink: NullSink ───────────────────────────────────────────────────
+// Accepts every record and keeps none.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Null sink — discards all data.
+ * Accepts every record and discards it, so a handler can run its
+ * formatting and filtering with nowhere to write: in tests, benchmarks or
+ * a channel switched off by configuration.
  *
- * Use for benchmarks (measuring pipeline overhead without I/O),
- * tests (verifying handler behavior without side effects), and
- * disabling logging in specific channels.
+ * Preconditions: none.
  *
- * @package KaririCode\Logging\Sink
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $handler = new StreamHandler(sink: new NullSink());
+ *
+ * References: ADR-001.
+ *
+ * @see https://en.wikipedia.org/wiki/Null_object_pattern
  */
-final class NullSink implements Sink
+final readonly class NullSink implements Sink
 {
+    #[\Override]
     public function write(string $data): bool
     {
         return true;
     }
 
-    public function flush(): void
-    {
-    }
+    #[\Override]
+    public function flush(): void {}
 
-    public function close(): void
-    {
-    }
+    #[\Override]
+    public function close(): void {}
 }

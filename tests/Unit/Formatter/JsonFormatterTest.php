@@ -5,184 +5,107 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Tests\Unit\Formatter;
 
 use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Formatter\ContextNormalizer;
 use KaririCode\Logging\Formatter\JsonFormatter;
-use KaririCode\Logging\ValueObject\LogEntry;
-use KaririCode\Logging\ValueObject\TraceContext;
+use KaririCode\Logging\Tests\Unit\Double\Entries;
 use PHPUnit\Framework\TestCase;
 
 final class JsonFormatterTest extends TestCase
 {
-    private JsonFormatter $formatter;
-
-    protected function setUp(): void
+    public function testWritesOneJsonObjectPerLine(): void
     {
-        $this->formatter = new JsonFormatter();
-    }
+        $entry = Entries::at(level: LogLevel::Warning, message: 'Paid', context: ['order' => 42, 'ratio' => 1.0, 'path' => '/a/b'], extra: ['pid' => 7])
+            ->withTrace(Entries::trace());
 
-    public function testOutputEndsWithNewline(): void
-    {
-        $entry = new LogEntry(level: LogLevel::Info, message: 'test');
-        $output = $this->formatter->format($entry);
-
-        self::assertStringEndsWith("\n", $output);
-    }
-
-    public function testOutputIsValidJson(): void
-    {
-        $entry = new LogEntry(
-            level: LogLevel::Error,
-            message: 'Something failed',
-            channel: 'http',
-            context: ['code' => 500],
+        self::assertSame(
+            '{"timestamp":"2026-11-28T13:14:15.123+00:00","level":"warning","level_code":4,"channel":"app","message":"Paid",'
+            . '"context":{"order":42,"ratio":1.0,"path":"/a/b"},"trace_id":"' . Entries::TRACE_ID . '","span_id":"' . Entries::SPAN_ID . '",'
+            . '"parent_span_id":"' . Entries::PARENT_SPAN_ID . '","extra":{"pid":7}}' . "\n",
+            new JsonFormatter()->format($entry),
         );
-
-        $output = $this->formatter->format($entry);
-        $decoded = json_decode(trim($output), true, 512, JSON_THROW_ON_ERROR);
-
-        self::assertIsArray($decoded);
     }
 
-    public function testContainsMandatoryFields(): void
+    public function testEmptyContextExtraAndTraceAreLeftOut(): void
     {
-        $entry = new LogEntry(level: LogLevel::Info, message: 'test');
-        $decoded = $this->decode($entry);
-
-        self::assertArrayHasKey('timestamp', $decoded);
-        self::assertArrayHasKey('level', $decoded);
-        self::assertArrayHasKey('level_code', $decoded);
-        self::assertArrayHasKey('channel', $decoded);
-        self::assertArrayHasKey('message', $decoded);
-    }
-
-    public function testLevelFieldsAreCorrect(): void
-    {
-        $entry = new LogEntry(level: LogLevel::Warning, message: 'attention');
-        $decoded = $this->decode($entry);
-
-        self::assertSame('warning', $decoded['level']);
-        self::assertSame(4, $decoded['level_code']);
-    }
-
-    public function testContextIncludedWhenPresent(): void
-    {
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: ['user_id' => 42, 'action' => 'login'],
+        self::assertSame(
+            '{"timestamp":"2026-11-28T13:14:15.123+00:00","level":"info","level_code":6,"channel":"app","message":"Paid"}' . "\n",
+            new JsonFormatter()->format(Entries::at()),
         );
-        $decoded = $this->decode($entry);
-
-        self::assertSame(42, $decoded['context']['user_id']);
-        self::assertSame('login', $decoded['context']['action']);
     }
 
-    public function testContextOmittedWhenEmpty(): void
+    public function testAParentlessSpanAndTraceFieldsSwitchedOff(): void
     {
-        $entry = new LogEntry(level: LogLevel::Info, message: 'test');
-        $decoded = $this->decode($entry);
+        $entry = Entries::at()->withTrace(Entries::trace(withParent: false));
 
-        self::assertArrayNotHasKey('context', $decoded);
+        self::assertStringNotContainsString('parent_span_id', new JsonFormatter()->format($entry));
+        self::assertStringContainsString('"span_id"', new JsonFormatter()->format($entry));
+        self::assertStringNotContainsString('trace_id', new JsonFormatter(includeTraceFields: false)->format($entry));
     }
 
-    public function testTraceFieldsIncluded(): void
+    public function testValuesThatCouldBreakTheLineStayInside(): void
     {
-        $trace = new TraceContext(
-            traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
-            spanId: '00f067aa0ba902b7',
-            parentSpanId: 'abcdef1234567890',
-        );
+        $line = new JsonFormatter()->format(Entries::at(message: "paid\n{\"level\":\"emergency\"} \u{202E}evil", context: ['note' => "a\u{2028}b"]));
 
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'traced',
-            trace: $trace,
-        );
-        $decoded = $this->decode($entry);
-
-        self::assertSame('4bf92f3577b34da6a3ce929d0e0e4736', $decoded['trace_id']);
-        self::assertSame('00f067aa0ba902b7', $decoded['span_id']);
-        self::assertSame('abcdef1234567890', $decoded['parent_span_id']);
+        self::assertSame(1, substr_count($line, "\n"));
+        self::assertStringEndsWith("\n", $line);
+        self::assertStringContainsString('paid\n{\"level\":\"emergency\"} \u202eevil', $line);
+        self::assertStringContainsString('a\u2028b', $line);
+        $record = json_decode($line, true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($record);
+        self::assertSame('info', $record['level']);
     }
 
-    public function testTraceFieldsOmittedWhenNoTrace(): void
+    public function testInvalidUtf8IsReplacedInsteadOfLosingTheEntry(): void
     {
-        $entry = new LogEntry(level: LogLevel::Info, message: 'no trace');
-        $decoded = $this->decode($entry);
+        $line = new JsonFormatter()->format(Entries::at(message: "caf\xE9", context: ["k\xFF" => "v\xFF"]));
+        $record = json_decode($line, true, flags: \JSON_THROW_ON_ERROR);
 
-        self::assertArrayNotHasKey('trace_id', $decoded);
-        self::assertArrayNotHasKey('span_id', $decoded);
+        self::assertIsArray($record);
+        self::assertSame("caf\u{FFFD}", $record['message']);
+        self::assertSame(["k\u{FFFD}" => "v\u{FFFD}"], $record['context']);
     }
 
-    public function testTraceFieldsOmittedWhenDisabled(): void
+    public function testWhatJsonCannotEncodeIsReplacedByAMarker(): void
     {
-        $formatter = new JsonFormatter(includeTraceFields: false);
-        $trace = new TraceContext(traceId: 'aabb', spanId: 'ccdd');
-        $entry = new LogEntry(level: LogLevel::Info, message: 'test', trace: $trace);
+        $deep = 'bottom';
 
-        $decoded = json_decode(trim($formatter->format($entry)), true, 512, JSON_THROW_ON_ERROR);
-
-        self::assertArrayNotHasKey('trace_id', $decoded);
-    }
-
-    public function testExtraIncludedWhenPresent(): void
-    {
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            extra: ['hostname' => 'web-01'],
-        );
-        $decoded = $this->decode($entry);
-
-        self::assertSame('web-01', $decoded['extra']['hostname']);
-    }
-
-    public function testExtraOmittedWhenEmpty(): void
-    {
-        $entry = new LogEntry(level: LogLevel::Info, message: 'test');
-        $decoded = $this->decode($entry);
-
-        self::assertArrayNotHasKey('extra', $decoded);
-    }
-
-    public function testFormatBatchConcatenatesLines(): void
-    {
-        $entries = [
-            new LogEntry(level: LogLevel::Info, message: 'first'),
-            new LogEntry(level: LogLevel::Error, message: 'second'),
-        ];
-
-        $output = $this->formatter->formatBatch($entries);
-        $lines = array_filter(explode("\n", $output));
-
-        self::assertCount(2, $lines);
-        foreach ($lines as $line) {
-            $decoded = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
-            self::assertIsArray($decoded);
+        for ($i = 0; $i < 600; ++$i) {
+            $deep = [$deep];
         }
+
+        $line = new JsonFormatter(new ContextNormalizer(maxDepth: 1_000))->format(Entries::at(context: ['deep' => $deep], extra: ['pid' => 7]));
+        $record = json_decode($line, true, flags: \JSON_THROW_ON_ERROR);
+
+        self::assertIsArray($record);
+        self::assertSame(['__encoding_error' => 'Maximum stack depth exceeded'], $record['context']);
+        self::assertSame([], $record['extra']);
+        self::assertSame('Paid', $record['message']);
     }
 
-    public function testTimestampIsRfc3339Extended(): void
+    public function testPrettyPrintSpreadsTheRecordOverLines(): void
     {
-        $entry = new LogEntry(level: LogLevel::Info, message: 'test');
-        $decoded = $this->decode($entry);
+        $text = new JsonFormatter(prettyPrint: true)->format(Entries::at(message: "two\nlines"));
 
-        // RFC 3339 extended: 2026-02-28T12:34:56.789+00:00
-        self::assertMatchesRegularExpression(
-            '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}\+\d{2}:\d{2}$/',
-            $decoded['timestamp'],
-        );
+        self::assertGreaterThan(5, substr_count($text, "\n"));
+        self::assertStringContainsString('    "message": "two\nlines"', $text);
+        $record = json_decode($text, true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($record);
+        self::assertSame('two' . "\n" . 'lines', $record['message']);
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────
-
-    /** @return array<string, mixed> */
-    private function decode(LogEntry $entry): array
+    public function testABatchIsTheRecordsInOrder(): void
     {
-        return json_decode(
-            trim($this->formatter->format($entry)),
-            true,
-            512,
-            JSON_THROW_ON_ERROR,
-        );
+        $formatter = new JsonFormatter();
+        $first = Entries::at(message: 'one');
+        $second = Entries::at(message: 'two');
+
+        self::assertSame($formatter->format($first) . $formatter->format($second), $formatter->formatBatch([$first, $second]));
+        self::assertSame('', $formatter->formatBatch([]));
+    }
+
+
+    public function testMarkupIsWrittenAsItIs(): void
+    {
+        self::assertStringContainsString('"message":"<b>bold</b> & \'q\'"', new JsonFormatter()->format(Entries::at(message: "<b>bold</b> & 'q'")));
     }
 }

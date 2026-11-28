@@ -4,27 +4,43 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\ValueObject;
 
-use KaririCode\Logging\Contract\Formatter;
 use KaririCode\Logging\Contract\Handler;
 use KaririCode\Logging\Contract\Processor;
 use KaririCode\Logging\Contract\Sampler;
 use KaririCode\Logging\Enum\LogLevel;
 
+// ── Value: ChannelConfig ─────────────────────────────────────────────
+// How LoggerFactory builds the logger of one channel.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Per-channel logger configuration.
+ * Describes the logger of one channel for LoggerFactory: its name, the
+ * least severe level it keeps, its handlers and processors in order, and
+ * an optional sampler. The factory builds the ChannelLogger on first use,
+ * which validates the name and the lists.
  *
- * Immutable configuration object that defines the complete behavior of
- * a logging channel: minimum level, processors, handlers, and sampler.
+ * Preconditions: none here; ChannelLogger rejects an invalid name or a
+ * list that holds something other than handlers or processors.
  *
- * @package KaririCode\Logging\ValueObject
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Thread-safety: immutable; the handlers it lists keep their own state.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $factory = new LoggerFactory([
+ *         new ChannelConfig(name: 'http', minimumLevel: LogLevel::Info, handlers: [$stdout], processors: [new TraceContextProcessor()]),
+ *     ]);
+ *
+ * References: ADR-001; ARFA 1.3 P2 (immutable values).
+ *
+ * @see https://www.php-fig.org/psr/psr-3/
  */
 final readonly class ChannelConfig
 {
     /**
-     * @param list<Handler>   $handlers   Ordered list of handlers
-     * @param list<Processor> $processors Ordered enrichment pipeline
+     * @param list<Handler>   $handlers
+     * @param list<Processor> $processors
      */
     public function __construct(
         public string $name = 'default',
@@ -32,6 +48,5 @@ final readonly class ChannelConfig
         public array $handlers = [],
         public array $processors = [],
         public ?Sampler $sampler = null,
-    ) {
-    }
+    ) {}
 }

@@ -4,50 +4,38 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Contract;
 
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Contract: Processor ──────────────────────────────────────────────
+// Enriches or rewrites an entry before sampling and handlers.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Log entry processor — enriches entries with additional data.
+ * Returns an entry changed for every handler of a channel: extra fields
+ * (host, memory, a timestamp), a trace context, a structured exception,
+ * redacted context. Processors run in the order the channel lists them,
+ * before the sampler.
  *
- * Processors form a composable pipeline (ARFA 1.3 P2) that transforms
- * log entries before they reach handlers. Each processor receives an
- * immutable LogEntry and returns a new enriched instance.
+ * Preconditions: process() returns a LogEntry; it may throw, and the
+ * channel logger then goes on with the entry it had (ADR-002).
  *
- * ## Built-in Processors
+ * Thread-safety: implementations are stateless or read process-wide data.
  *
- * | Processor              | Enrichment                              |
- * |------------------------|-----------------------------------------|
- * | TimestampProcessor     | High-resolution RFC 3339 timestamp      |
- * | TraceContextProcessor  | OpenTelemetry trace_id/span_id          |
- * | MemoryProcessor        | Peak/current memory usage               |
- * | HostProcessor          | Hostname, PID, PHP version              |
- * | SanitizationProcessor  | PII field redaction                     |
- * | ExceptionProcessor     | Throwable → structured stack trace      |
+ * Side effects: implementation-defined; the built-in processors have none.
  *
- * ## Pipeline Composition
+ * Example:
  *
- * ```php
- * $processors = [
- *     new TimestampProcessor(),
- *     new TraceContextProcessor($traceProvider),
- *     new SanitizationProcessor(['email', 'password']),
- * ];
+ *     final class RequestIdProcessor implements Processor
+ *     {
+ *         public function __construct(private readonly string $requestId) {}
+ *         public function process(LogEntry $entry): LogEntry { return $entry->withExtra(['request_id' => $this->requestId]); }
+ *     }
  *
- * $enrichedEntry = array_reduce(
- *     $processors,
- *     fn(LogEntry $e, Processor $p) => $p->process($e),
- *     $originalEntry
- * );
- * ```
+ * References: ADR-001, ADR-002.
  *
- * @package KaririCode\Logging\Contract
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * @see https://www.php-fig.org/psr/psr-3/
  */
 interface Processor
 {
-    /**
-     * Processes a log entry, returning an enriched copy.
-     *
-     * MUST return a new LogEntry instance — the original MUST NOT be modified.
-     */
     public function process(LogEntry $entry): LogEntry;
 }

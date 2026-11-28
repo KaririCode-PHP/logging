@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Logging\Tests\Unit\Formatter;
+
+use KaririCode\Logging\Formatter\Escaper;
+use KaririCode\Logging\Formatter\StackFrame;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class EscaperTest extends TestCase
+{
+    public function testPrintableTextIsKept(): void
+    {
+        self::assertSame('José paid 10 € — 日本 "ok" \\ {x}', Escaper::text('José paid 10 € — 日本 "ok" \\ {x}'));
+        self::assertSame('', Escaper::text(''));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function unsafeCharacters(): iterable
+    {
+        yield 'line feed' => ["a\nb", 'a\nb'];
+        yield 'carriage return' => ["a\rb", 'a\rb'];
+        yield 'tab' => ["a\tb", 'a\tb'];
+        yield 'NUL' => ["a\x00b", 'a\u0000b'];
+        yield 'escape (ANSI colours)' => ["\x1b[31mred", '\u001b[31mred'];
+        yield 'DEL' => ["a\x7fb", 'a\u007fb'];
+        yield 'C1 next line' => ["a\u{85}b", 'a\u0085b'];
+        yield 'line separator' => ["a\u{2028}b", 'a\u2028b'];
+        yield 'paragraph separator' => ["a\u{2029}b", 'a\u2029b'];
+        yield 'right-to-left override' => ["a\u{202E}b", 'a\u202eb'];
+        yield 'left-to-right isolate' => ["a\u{2066}b", 'a\u2066b'];
+        yield 'pop directional isolate' => ["a\u{2069}b", 'a\u2069b'];
+        yield 'left-to-right mark' => ["a\u{200E}b", 'a\u200eb'];
+        yield 'right-to-left mark' => ["a\u{200F}b", 'a\u200fb'];
+        yield 'Arabic letter mark' => ["a\u{061C}b", 'a\u061cb'];
+    }
+
+    #[DataProvider('unsafeCharacters')]
+    public function testUnsafeCharactersAreWrittenAsEscapes(string $text, string $escaped): void
+    {
+        self::assertSame($escaped, Escaper::text($text));
+    }
+
+    public function testCharactersNextToTheUnsafeRangesAreKept(): void
+    {
+        self::assertSame("a\u{A0}b\u{2027}c\u{202F}d\u{2065}e\u{206A}f\u{200D}g ~", Escaper::text("a\u{A0}b\u{2027}c\u{202F}d\u{2065}e\u{206A}f\u{200D}g ~"));
+    }
+
+    public function testInvalidUtf8BecomesTheReplacementCharacter(): void
+    {
+        self::assertSame("a\u{FFFD}b", Escaper::text("a\xC3b"));
+        self::assertSame("a\u{FFFD}\\nb", Escaper::text("a\xFF\nb"));
+    }
+
+    public function testEntitiesInTheTextSurvive(): void
+    {
+        self::assertSame('&amp; &lt;b&gt; "q" \'s\'', Escaper::text('&amp; &lt;b&gt; "q" \'s\''));
+    }
+
+    public function testStackFramesNameTheirPlaceAndCall(): void
+    {
+        self::assertSame('/app/Pay.php:42 App\Pay->charge', StackFrame::describe(['file' => '/app/Pay.php', 'line' => 42, 'class' => 'App\Pay', 'type' => '->', 'function' => 'charge']));
+        self::assertSame('/app/run.php:7 main', StackFrame::describe(['file' => '/app/run.php', 'line' => 7, 'function' => 'main']));
+        self::assertSame('[internal] App\Pay::create', StackFrame::describe(['class' => 'App\Pay', 'type' => '::', 'function' => 'create']));
+        self::assertSame('/app/x.php:? f', StackFrame::describe(['file' => '/app/x.php', 'line' => '7', 'function' => 'f', 'args' => ['secret']]));
+        self::assertSame('[internal] ', StackFrame::describe(['file' => 7, 'function' => ['not', 'a', 'name']]));
+    }
+}

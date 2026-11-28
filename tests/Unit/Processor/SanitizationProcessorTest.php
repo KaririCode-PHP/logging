@@ -4,170 +4,134 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Tests\Unit\Processor;
 
-use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Processor\SanitizationProcessor;
-use KaririCode\Logging\ValueObject\LogEntry;
+use KaririCode\Logging\Tests\Unit\Double\Entries;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class SanitizationProcessorTest extends TestCase
 {
-    public function testRedactsDefaultSensitiveFields(): void
+    /** @return iterable<string, array{string}> */
+    public static function sensitiveKeys(): iterable
     {
-        $processor = new SanitizationProcessor();
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: [
-                'user' => 'admin',
-                'password' => 'secret123',
-                'token' => 'abc-def',
-                'api_key' => 'key-123',
-            ],
-        );
-
-        $result = $processor->process($entry);
-        $ctx = $result->getContext();
-
-        self::assertSame('admin', $ctx['user']);
-        self::assertSame('***', $ctx['password']);
-        self::assertSame('***', $ctx['token']);
-        self::assertSame('***', $ctx['api_key']);
+        foreach ([
+            'password', 'Password', 'user_password', 'passwd', 'pwd', 'passphrase', 'secret', 'client_secret', 'token',
+            'access_token', 'refresh_token', 'csrf-token', 'api_key', 'X-Api-Key', 'apiKey', 'authorization',
+            'Proxy-Authorization', 'cookie', 'Set-Cookie', 'session_id', 'private_key', 'credential', 'credentials',
+            'credit_card', 'card_number', 'cvv', 'ssn', 'cpf', 'customer_cpf', 'cnpj', 'auth', 'pin', 'RG',
+        ] as $key) {
+            yield $key => [$key];
+        }
     }
 
-    public function testRedactsBrazilianFields(): void
+    #[DataProvider('sensitiveKeys')]
+    public function testRedactsSensitiveKeys(string $key): void
     {
-        $processor = new SanitizationProcessor();
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: [
-                'cpf' => '123.456.789-00',
-                'cnpj' => '12.345.678/0001-99',
-                'name' => 'João',
-            ],
-        );
+        $entry = new SanitizationProcessor()->process(Entries::at(context: [$key => 'value', 'user' => 'ana']));
 
-        $result = $processor->process($entry);
-        $ctx = $result->getContext();
-
-        self::assertSame('***', $ctx['cpf']);
-        self::assertSame('***', $ctx['cnpj']);
-        self::assertSame('João', $ctx['name']);
+        self::assertSame([$key => '***', 'user' => 'ana'], $entry->context);
     }
 
-    public function testCaseInsensitiveFieldMatching(): void
+    /** @return iterable<string, array{string}> */
+    public static function ordinaryKeys(): iterable
     {
-        $processor = new SanitizationProcessor();
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: ['PASSWORD' => 'secret', 'Token' => 'abc'],
-        );
-
-        $result = $processor->process($entry);
-        $ctx = $result->getContext();
-
-        self::assertSame('***', $ctx['PASSWORD']);
-        self::assertSame('***', $ctx['Token']);
+        foreach (['user', 'token_count', 'tokenizer', 'org', 'pinned', 'author', 'password_hint', 'cardinality', 'session'] as $key) {
+            yield $key => [$key];
+        }
     }
 
-    public function testAdditionalFieldsExtendDefaults(): void
+    #[DataProvider('ordinaryKeys')]
+    public function testLeavesOrdinaryKeys(string $key): void
     {
-        $processor = new SanitizationProcessor(additionalFields: ['email', 'phone']);
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: [
-                'email' => 'user@example.com',
-                'phone' => '+55-11-9999',
-                'password' => 'secret',
-                'name' => 'Test',
-            ],
-        );
+        $entry = Entries::at(context: [$key => 'value']);
 
-        $result = $processor->process($entry);
-        $ctx = $result->getContext();
-
-        self::assertSame('***', $ctx['email']);
-        self::assertSame('***', $ctx['phone']);
-        self::assertSame('***', $ctx['password']);
-        self::assertSame('Test', $ctx['name']);
+        self::assertSame($entry, new SanitizationProcessor()->process($entry));
     }
 
-    public function testRedactsNestedArrays(): void
+    public function testRedactsAtAnyDepthAndInExtraFields(): void
     {
-        $processor = new SanitizationProcessor();
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: [
-                'user' => [
-                    'name' => 'Alice',
-                    'password' => 'secret',
-                    'auth' => ['token' => 'jwt-abc'],
-                ],
-            ],
-        );
+        $entry = new SanitizationProcessor()->process(Entries::at(
+            context: ['request' => ['headers' => ['Authorization' => 'Bearer x', 'Accept' => 'json'], 'body' => ['card_number' => '4111']]],
+            extra: ['db' => ['dsn' => 'mysql://', 'password' => 'p']],
+        ));
 
-        $result = $processor->process($entry);
-        $ctx = $result->getContext();
-
-        self::assertSame('Alice', $ctx['user']['name']);
-        self::assertSame('***', $ctx['user']['password']);
-        self::assertSame('***', $ctx['user']['auth']['token']);
+        self::assertSame(['request' => ['headers' => ['Authorization' => '***', 'Accept' => 'json'], 'body' => ['card_number' => '***']]], $entry->context);
+        self::assertSame(['db' => ['dsn' => 'mysql://', 'password' => '***']], $entry->extra);
     }
 
-    public function testCustomRedactionMarker(): void
+    public function testAWholeArrayUnderASensitiveKeyIsRedacted(): void
     {
-        $processor = new SanitizationProcessor(redactionMarker: '***REDACTED***');
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: ['password' => 'secret'],
-        );
+        $entry = new SanitizationProcessor()->process(Entries::at(context: ['credentials' => ['user' => 'a', 'pass' => 'b']]));
 
-        $result = $processor->process($entry);
-        self::assertSame('***REDACTED***', $result->getContext()['password']);
+        self::assertSame(['credentials' => '***'], $entry->context);
     }
 
-    public function testNoChangeWhenNoSensitiveFields(): void
+    public function testAdditionalFieldsAndTheMarkerAreConfigurable(): void
     {
-        $processor = new SanitizationProcessor();
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: ['action' => 'login', 'ip' => '10.0.0.1'],
-        );
+        $processor = new SanitizationProcessor(additionalFields: ['IBAN', 'birth-date', '--'], redactionMarker: '[redacted]');
+        $entry = $processor->process(Entries::at(context: ['iban' => 'x', 'customer_birth_date' => 'y', 'password' => 'z', 'name' => 'n', '-' => 'kept']));
 
-        $result = $processor->process($entry);
-
-        // Should return same instance when no changes needed
-        self::assertSame($entry, $result);
+        self::assertSame(['iban' => '[redacted]', 'customer_birth_date' => '[redacted]', 'password' => '[redacted]', 'name' => 'n', '-' => 'kept'], $entry->context);
     }
 
-    public function testRedactsExtraData(): void
+    public function testOnlyTheChangedPartIsReplaced(): void
     {
-        $processor = new SanitizationProcessor();
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            extra: ['authorization' => 'Bearer xyz'],
-        );
+        $entry = Entries::at(context: ['user' => 'ana'], extra: ['token' => 't'])->withTrace(Entries::trace());
+        $processed = new SanitizationProcessor()->process($entry);
 
-        $result = $processor->process($entry);
-        self::assertSame('***', $result->getExtra()['authorization']);
+        self::assertSame(['user' => 'ana'], $processed->context);
+        self::assertSame(['token' => '***'], $processed->extra);
+        self::assertSame($entry->trace, $processed->trace);
+        self::assertSame($entry->timestamp, $processed->timestamp);
     }
 
-    public function testOriginalEntryUnmodified(): void
+    public function testNestingDeeperThanThirtyTwoIsReplacedWhole(): void
     {
-        $processor = new SanitizationProcessor();
-        $entry = new LogEntry(
-            level: LogLevel::Info,
-            message: 'test',
-            context: ['password' => 'secret'],
-        );
-        $processor->process($entry);
+        $deep = ['leaf' => 'value'];
 
-        self::assertSame('secret', $entry->getContext()['password']);
+        for ($i = 0; $i < 32; ++$i) {
+            $deep = ['level' => $deep];
+        }
+
+        $context = new SanitizationProcessor()->process(Entries::at(context: ['root' => $deep]))->context;
+
+        for ($i = 0; $i < 32; ++$i) {
+            self::assertIsArray($context);
+            $context = $context[$i === 0 ? 'root' : 'level'];
+        }
+
+        self::assertSame(['level' => '***'], $context);
+    }
+
+    public function testNestingOfThirtyTwoIsStillInspected(): void
+    {
+        $deep = ['leaf' => 'value'];
+
+        for ($i = 0; $i < 30; ++$i) {
+            $deep = ['level' => $deep];
+        }
+
+        $entry = Entries::at(context: ['root' => $deep]);
+
+        self::assertSame($entry, new SanitizationProcessor()->process($entry));
+    }
+
+
+    public function testExtraFieldsHaveTheSameDepthLimit(): void
+    {
+        $deep = ['leaf' => 'value'];
+
+        for ($i = 0; $i < 32; ++$i) {
+            $deep = ['level' => $deep];
+        }
+
+        $extra = new SanitizationProcessor()->process(Entries::at(extra: ['root' => $deep]))->extra;
+
+        for ($i = 0; $i < 32; ++$i) {
+            self::assertIsArray($extra);
+            $extra = $extra[$i === 0 ? 'root' : 'level'];
+        }
+
+        self::assertSame(['level' => '***'], $extra);
     }
 }

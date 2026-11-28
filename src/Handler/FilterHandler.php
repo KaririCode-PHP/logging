@@ -5,71 +5,62 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Handler;
 
 use KaririCode\Logging\Contract\Handler;
-use KaririCode\Logging\Contract\LogEntry;
 use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Exception\ConfigurationException;
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Handler: FilterHandler ───────────────────────────────────────────
+// Passes on only the entries within a band of levels.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Level-based filtering handler decorator.
+ * Passes to the inner handler only the entries at least as severe as
+ * `minimumLevel` and, when `maximumLevel` is set, no more severe than it:
+ * Debug to Info to one file, Warning and above to another.
  *
- * Wraps another handler, forwarding only entries that meet both a minimum
- * and optional maximum severity threshold. Useful for splitting log streams
- * (e.g., errors-only to Slack, debug to file).
+ * Preconditions: `maximumLevel`, when set, is at least as severe as
+ * `minimumLevel`, or no entry could pass; ConfigurationException
+ * otherwise.
  *
- * ## Filtering vs. Handler-Level Checks
+ * Thread-safety: immutable; the inner handler keeps its own state.
  *
- * While handlers themselves implement isHandling(), FilterHandler provides
- * configurable band-pass filtering when the inner handler doesn't natively
- * support range filtering, or when the same handler instance needs different
- * thresholds in different channel configurations.
+ * Side effects: the inner handler's.
  *
- * ## Usage
+ * Example:
  *
- * ```php
- * // Only forward WARNING through CRITICAL (exclude Emergency)
- * $filteredHandler = new FilterHandler(
- *     inner: $streamHandler,
- *     minimumLevel: LogLevel::Warning,
- *     maximumLevel: LogLevel::Critical,
- * );
- * ```
+ *     $routine = new FilterHandler(inner: $fileHandler, minimumLevel: LogLevel::Debug, maximumLevel: LogLevel::Info);
  *
- * @package KaririCode\Logging\Handler
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: RFC 5424 §6.2.1; ADR-001.
+ *
+ * @see https://www.rfc-editor.org/rfc/rfc5424#section-6.2.1
  */
-final class FilterHandler implements Handler
+final readonly class FilterHandler implements Handler
 {
     public function __construct(
-        private readonly Handler $inner,
-        private readonly LogLevel $minimumLevel = LogLevel::Debug,
-        private readonly ?LogLevel $maximumLevel = null,
+        private Handler $inner,
+        private LogLevel $minimumLevel = LogLevel::Debug,
+        private ?LogLevel $maximumLevel = null,
     ) {
+        if ($maximumLevel !== null && !$maximumLevel->isAtLeast($minimumLevel)) {
+            throw ConfigurationException::invalidSetting('FilterHandler', 'maximumLevel must be at least as severe as minimumLevel');
+        }
     }
 
+    #[\Override]
     public function handle(LogEntry $entry): bool
     {
-        if (!$this->isHandling($entry)) {
-            return false;
-        }
-
-        return $this->inner->handle($entry);
+        return $this->isHandling($entry) && $this->inner->handle($entry);
     }
 
+    #[\Override]
     public function isHandling(LogEntry $entry): bool
     {
-        $level = $entry->getLevel();
-
-        if (!$level->isAtLeast($this->minimumLevel)) {
-            return false;
-        }
-
-        if (null !== $this->maximumLevel && $level->toSeverityCode() < $this->maximumLevel->toSeverityCode()) {
-            return false;
-        }
-
-        return true;
+        return $entry->level->isAtLeast($this->minimumLevel)
+            && ($this->maximumLevel === null || $this->maximumLevel->isAtLeast($entry->level))
+            && $this->inner->isHandling($entry);
     }
 
+    #[\Override]
     public function close(): void
     {
         $this->inner->close();

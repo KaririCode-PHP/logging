@@ -4,209 +4,163 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\ValueObject;
 
-use KaririCode\Logging\Contract\LogEntry as LogEntryContract;
+use DateTimeImmutable;
+use DateTimeZone;
 use KaririCode\Logging\Enum\LogLevel;
+use Stringable;
+
+// ── Value: LogEntry ──────────────────────────────────────────────────
+// One log record, immutable from the call to the handlers.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Immutable structured log record.
+ * One log record as it travels from the logging call through processors,
+ * sampler and handlers: level, message, channel, time, the caller's
+ * context, the extra fields processors add, and an optional trace
+ * context. Processors return a changed copy; nothing changes an entry a
+ * handler already holds.
  *
- * Central data structure for the entire logging pipeline. Once created,
- * a LogEntry cannot be modified — enrichment methods (withContext,
- * withTrace, withExtra) return new instances, preserving the original
- * (ARFA 1.3 P1: Immutable State Transformation).
+ * The message keeps its PSR-3 placeholders ("User {id} logged in"):
+ * structured formatters write message and context apart, and
+ * interpolatedMessage() fills the placeholders for readers who want one
+ * line of text. Context keys from the caller are kept as given; extra keys
+ * belong to processors.
  *
- * ## Creation
+ * Preconditions: none; the channel logger validates the channel name and
+ * the formatters escape every field they write.
  *
- * ```php
- * $entry = new LogEntry(
- *     level: LogLevel::Info,
- *     message: 'Request completed',
- *     channel: 'http',
- *     context: ['method' => 'POST', 'status' => 201],
- * );
- * ```
+ * Thread-safety: immutable.
  *
- * ## Pipeline Enrichment
+ * Side effects: none.
  *
- * ```php
- * $enriched = $entry
- *     ->withTrace(TraceContext::generate())
- *     ->withExtra(['hostname' => gethostname()])
- *     ->withContext(['duration_ms' => 45]);
+ * Example:
  *
- * // $entry is untouched — $enriched is a new instance
- * ```
+ *     $entry = LogEntry::now(level: LogLevel::Info, message: 'User {id} logged in', channel: 'auth', context: ['id' => 42]);
+ *     $entry->interpolatedMessage();               // "User 42 logged in"
+ *     $entry->withExtra(['pid' => getmypid()]);    // a copy with one more extra field
  *
- * ## Wire Format (JsonFormatter output)
+ * References: PSR-3 §1.2 and §1.3; ADR-001; ARFA 1.3 P2 (immutable values).
  *
- * ```json
- * {
- *   "timestamp": "2026-02-28T12:34:56.789123+00:00",
- *   "level": "info",
- *   "level_code": 6,
- *   "channel": "http",
- *   "message": "Request completed",
- *   "context": {"method": "POST", "status": 201, "duration_ms": 45},
- *   "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
- *   "span_id": "00f067aa0ba902b7",
- *   "extra": {"hostname": "web-01"}
- * }
- * ```
- *
- * ## Performance
- *
- * | Operation         | Time     | Allocations |
- * |-------------------|----------|-------------|
- * | new LogEntry(...) | ~0.02ms  | 1 object    |
- * | withContext(...)   | ~0.01ms  | 1 object    |
- * | withTrace(...)    | ~0.005ms | 1 object    |
- * | withExtra(...)    | ~0.01ms  | 1 object    |
- *
- * ## References
- *
- * - PSR-3: Logger Interface
- * - OpenTelemetry Logs Data Model
- * - RFC 3339: Date and Time on the Internet
- * - ARFA 1.3 §4.1: Immutable State Transformation
- *
- * @package KaririCode\Logging\ValueObject
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * @see https://www.php-fig.org/psr/psr-3/
  */
-final readonly class LogEntry implements LogEntryContract
+final readonly class LogEntry
 {
-    public \DateTimeImmutable $timestamp;
-
     /**
-     * @param array<string, mixed> $context Domain-specific structured data
-     * @param array<string, mixed> $extra   Infrastructure-level metadata
+     * @param array<array-key, mixed> $context the caller's context, kept as given
+     * @param array<array-key, mixed> $extra   fields added by processors
      */
     public function __construct(
         public LogLevel $level,
         public string $message,
-        public string $channel = 'default',
+        public string $channel,
+        public DateTimeImmutable $timestamp,
         public array $context = [],
-        public ?TraceContext $trace = null,
         public array $extra = [],
-        ?\DateTimeImmutable $timestamp = null,
-    ) {
-        $this->timestamp = $timestamp ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-    }
-
-    // ── Contract Implementation ───────────────────────────────────────
-
-    public function getLevel(): LogLevel
-    {
-        return $this->level;
-    }
-
-    public function getMessage(): string
-    {
-        return $this->message;
-    }
-
-    public function getChannel(): string
-    {
-        return $this->channel;
-    }
-
-    /** @return array<string, mixed> */
-    public function getContext(): array
-    {
-        return $this->context;
-    }
-
-    public function getTrace(): ?TraceContext
-    {
-        return $this->trace;
-    }
-
-    /** @return array<string, mixed> */
-    public function getExtra(): array
-    {
-        return $this->extra;
-    }
-
-    public function getTimestamp(): \DateTimeImmutable
-    {
-        return $this->timestamp;
-    }
-
-    // ── Immutable Enrichment (P1) ─────────────────────────────────────
-
-    /** @param array<string, mixed> $additionalContext */
-    public function withContext(array $additionalContext): static
-    {
-        return new self(
-            level: $this->level,
-            message: $this->message,
-            channel: $this->channel,
-            context: [...$this->context, ...$additionalContext],
-            trace: $this->trace,
-            extra: $this->extra,
-            timestamp: $this->timestamp,
-        );
-    }
-
-    public function withTrace(TraceContext $trace): static
-    {
-        return new self(
-            level: $this->level,
-            message: $this->message,
-            channel: $this->channel,
-            context: $this->context,
-            trace: $trace,
-            extra: $this->extra,
-            timestamp: $this->timestamp,
-        );
-    }
-
-    /** @param array<string, mixed> $additionalExtra */
-    public function withExtra(array $additionalExtra): static
-    {
-        return new self(
-            level: $this->level,
-            message: $this->message,
-            channel: $this->channel,
-            context: $this->context,
-            trace: $this->trace,
-            extra: [...$this->extra, ...$additionalExtra],
-            timestamp: $this->timestamp,
-        );
-    }
-
-    // ── PSR-3 Message Interpolation ───────────────────────────────────
+        public ?TraceContext $trace = null,
+    ) {}
 
     /**
-     * Returns the message with PSR-3 placeholder interpolation.
+     * An entry stamped with the current time in UTC.
      *
-     * Replaces {placeholder} tokens in the message with corresponding
-     * context values, per PSR-3 specification §1.2.
+     * @param array<array-key, mixed> $context
+     */
+    public static function now(LogLevel $level, string $message, string $channel, array $context = []): self
+    {
+        return new self(
+            level: $level,
+            message: $message,
+            channel: $channel,
+            timestamp: new DateTimeImmutable('now', new DateTimeZone('UTC')),
+            context: $context,
+        );
+    }
+
+    /**
+     * A copy whose context also holds $additional; its keys win.
      *
-     * ```php
-     * $entry = new LogEntry(
-     *     level: LogLevel::Info,
-     *     message: 'User {user_id} logged in from {ip}',
-     *     context: ['user_id' => 42, 'ip' => '10.0.0.1'],
-     * );
-     * $entry->interpolatedMessage(); // "User 42 logged in from 10.0.0.1"
-     * ```
+     * @param array<array-key, mixed> $additional
+     */
+    public function withContext(array $additional): self
+    {
+        return $this->copy(context: array_replace($this->context, $additional), extra: $this->extra);
+    }
+
+    /**
+     * A copy whose context is $context.
+     *
+     * @param array<array-key, mixed> $context
+     */
+    public function withReplacedContext(array $context): self
+    {
+        return $this->copy(context: $context, extra: $this->extra);
+    }
+
+    /**
+     * A copy whose extra fields also hold $additional; its keys win.
+     *
+     * @param array<array-key, mixed> $additional
+     */
+    public function withExtra(array $additional): self
+    {
+        return $this->copy(context: $this->context, extra: array_replace($this->extra, $additional));
+    }
+
+    /**
+     * A copy whose extra fields are $extra.
+     *
+     * @param array<array-key, mixed> $extra
+     */
+    public function withReplacedExtra(array $extra): self
+    {
+        return $this->copy(context: $this->context, extra: $extra);
+    }
+
+    public function withTrace(TraceContext $trace): self
+    {
+        return new self(
+            level: $this->level,
+            message: $this->message,
+            channel: $this->channel,
+            timestamp: $this->timestamp,
+            context: $this->context,
+            extra: $this->extra,
+            trace: $trace,
+        );
+    }
+
+    /**
+     * The message with each `{key}` placeholder replaced by the context
+     * value cast to string (PSR-3 §1.2): strings, numbers, booleans, null
+     * and Stringable objects; other values leave their placeholder.
      */
     public function interpolatedMessage(): string
     {
-        if ([] === $this->context) {
-            return $this->message;
-        }
-
         $replacements = [];
+
+        /** @var mixed $value */
         foreach ($this->context as $key => $value) {
-            if (is_string($value) || (is_object($value) && method_exists($value, '__toString'))) {
-                $replacements['{' . $key . '}'] = (string) $value;
-            } elseif (is_scalar($value) || null === $value) {
+            if ($value === null || is_scalar($value) || $value instanceof Stringable) {
                 $replacements['{' . $key . '}'] = (string) $value;
             }
         }
 
         return strtr($this->message, $replacements);
+    }
+
+    /**
+     * @param array<array-key, mixed> $context
+     * @param array<array-key, mixed> $extra
+     */
+    private function copy(array $context, array $extra): self
+    {
+        return new self(
+            level: $this->level,
+            message: $this->message,
+            channel: $this->channel,
+            timestamp: $this->timestamp,
+            context: $context,
+            extra: $extra,
+            trace: $this->trace,
+        );
     }
 }

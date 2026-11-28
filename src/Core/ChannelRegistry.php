@@ -8,21 +8,32 @@ use KaririCode\Logging\Contract\ChannelRegistry as ChannelRegistryContract;
 use KaririCode\Logging\Exception\ConfigurationException;
 use Psr\Log\LoggerInterface;
 
+// ── Core: ChannelRegistry ────────────────────────────────────────────
+// PSR-3 loggers by channel name, with an optional default.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * In-memory registry of named logger channels.
+ * Holds the PSR-3 logger of each channel, filled at boot (by hand or by
+ * ConfiguratorBridge) and read by the components that log. Registering a
+ * name again replaces its logger.
  *
- * Provides channel isolation: each domain concern (http, security,
- * database, etc.) gets its own logger with independent handlers,
- * processors, and minimum levels.
+ * Preconditions: get() of an unknown name returns `defaultLogger` when
+ * set and throws ConfigurationException otherwise.
  *
- * ## Thread Safety
+ * Thread-safety: filled at boot, read afterwards; one instance per
+ * process or worker.
  *
- * This registry is NOT thread-safe. In async/parallel contexts, build
- * the registry during bootstrap and treat it as read-only at runtime.
+ * Side effects: none.
  *
- * @package KaririCode\Logging\Core
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Example:
+ *
+ *     $registry = new ChannelRegistry(defaultLogger: $appLogger);
+ *     $registry->register('audit', $auditLogger);
+ *     $registry->get('billing'); // $appLogger
+ *
+ * References: ADR-001; PSR-3.
+ *
+ * @see https://www.php-fig.org/psr/psr-3/
  */
 final class ChannelRegistry implements ChannelRegistryContract
 {
@@ -31,35 +42,29 @@ final class ChannelRegistry implements ChannelRegistryContract
 
     public function __construct(
         private readonly ?LoggerInterface $defaultLogger = null,
-    ) {
-    }
+    ) {}
 
+    #[\Override]
     public function register(string $name, LoggerInterface $logger): void
     {
         $this->loggers[$name] = $logger;
     }
 
+    #[\Override]
     public function get(string $name): LoggerInterface
     {
-        if (isset($this->loggers[$name])) {
-            return $this->loggers[$name];
-        }
-
-        if (null !== $this->defaultLogger) {
-            return $this->defaultLogger;
-        }
-
-        throw ConfigurationException::unknownChannel($name);
+        return $this->loggers[$name] ?? $this->defaultLogger ?? throw ConfigurationException::unknownChannel($name);
     }
 
+    #[\Override]
     public function has(string $name): bool
     {
         return isset($this->loggers[$name]);
     }
 
-    /** @return list<string> */
+    #[\Override]
     public function channels(): array
     {
-        return array_keys($this->loggers);
+        return array_map(strval(...), array_keys($this->loggers));
     }
 }

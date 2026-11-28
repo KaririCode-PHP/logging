@@ -4,42 +4,57 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Processor;
 
-use KaririCode\Logging\Contract\LogEntry;
 use KaririCode\Logging\Contract\Processor;
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Processor: HostProcessor ─────────────────────────────────────────
+// Adds host name, process ID, PHP version and SAPI.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Enriches log entries with host infrastructure metadata.
+ * Adds to every entry's extra fields where it was written: host name,
+ * process ID, PHP version and SAPI, read once when the processor is built,
+ * so entries from several containers or workers can be told apart.
  *
- * Adds hostname, process ID, and PHP runtime version to the entry's
- * extra data. Values are cached at construction time to avoid repeated
- * system calls on the hot path.
+ * Preconditions: none; an unknown host name is written as "unknown" and
+ * an unknown process ID as 0.
  *
- * @package KaririCode\Logging\Processor
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Thread-safety: immutable. A forked worker should build its own, or it
+ * reports its parent's process ID.
+ *
+ * Side effects: reads the host name and process ID when built.
+ *
+ * Example:
+ *
+ *     $entry = (new HostProcessor())->process($entry);
+ *     $entry->extra['hostname']; // "web-7f9c"
+ *
+ * References: ADR-001; OpenTelemetry semantic conventions (host.name, process.pid).
+ *
+ * @see https://opentelemetry.io/docs/specs/semconv/resource/host/
  */
-final class HostProcessor implements Processor
+final readonly class HostProcessor implements Processor
 {
-    private readonly string $hostname;
-    private readonly int $pid;
-    private readonly string $phpVersion;
-    private readonly string $sapi;
+    private string $hostname;
+
+    private int $pid;
 
     public function __construct()
     {
-        $this->hostname = gethostname() ?: 'unknown';
-        $this->pid = getmypid() ?: 0;
-        $this->phpVersion = PHP_VERSION;
-        $this->sapi = PHP_SAPI;
+        $hostname = gethostname();
+        $pid = getmypid();
+        $this->hostname = $hostname === false || $hostname === '' ? 'unknown' : $hostname;
+        $this->pid = $pid === false ? 0 : $pid;
     }
 
+    #[\Override]
     public function process(LogEntry $entry): LogEntry
     {
         return $entry->withExtra([
             'hostname' => $this->hostname,
             'pid' => $this->pid,
-            'php_version' => $this->phpVersion,
-            'sapi' => $this->sapi,
+            'php_version' => PHP_VERSION,
+            'sapi' => PHP_SAPI,
         ]);
     }
 }

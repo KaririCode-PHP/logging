@@ -4,119 +4,108 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Formatter;
 
+use DateTimeInterface;
+use JsonException;
 use KaririCode\Logging\Contract\Formatter;
-use KaririCode\Logging\Contract\LogEntry;
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Formatter: JsonFormatter ─────────────────────────────────────────
+// One JSON object per line, for collectors and log pipelines.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Structured JSON log formatter — default for production environments.
+ * Writes each entry as one JSON object on one line (JSON Lines): time
+ * (RFC 3339 with milliseconds), level name and RFC 5424 code, channel,
+ * message, the normalized context, the trace and span IDs at the top
+ * level, and the extra fields. Invalid UTF-8 becomes U+FFFD; a value JSON
+ * still cannot encode replaces the context and extra fields with a marker
+ * instead of losing the entry; characters that could reorder a terminal
+ * are escaped (ADR-005).
  *
- * Outputs one JSON object per line (JSON Lines / NDJSON), compatible with
- * ELK Stack, Grafana Loki, Datadog, AWS CloudWatch, and all modern log
- * aggregators.
+ * Preconditions: none. `prettyPrint` spreads a record over several lines,
+ * for reading in development, not for collectors.
  *
- * ## Output Schema
+ * Thread-safety: immutable.
  *
- * ```json
- * {
- *   "timestamp": "2026-02-28T12:34:56.789123+00:00",
- *   "level": "info",
- *   "level_code": 6,
- *   "channel": "http",
- *   "message": "Request completed",
- *   "context": {"method": "POST", "status": 201},
- *   "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
- *   "span_id": "00f067aa0ba902b7",
- *   "extra": {"hostname": "web-01", "pid": 12345}
- * }
- * ```
+ * Side effects: none.
  *
- * ## JSON Encoding
+ * Example:
  *
- * Uses `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION`
- * for compact, human-scannable output. Pretty-print mode available for development.
+ *     (new JsonFormatter())->format($entry);
+ *     // {"timestamp":"2026-11-28T13:14:15.123+00:00","level":"info","level_code":6,"channel":"app","message":"Paid","context":{"order":42}}
  *
- * @package KaririCode\Logging\Formatter
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: RFC 8259; JSON Lines; W3C Trace Context; ADR-005.
+ *
+ * @see https://jsonlines.org/
  */
-final class JsonFormatter implements Formatter
+final readonly class JsonFormatter implements Formatter
 {
-    private const int DEFAULT_JSON_FLAGS = JSON_UNESCAPED_SLASHES
-        | JSON_UNESCAPED_UNICODE
-        | JSON_PRESERVE_ZERO_FRACTION
-        | JSON_THROW_ON_ERROR;
-
-    private readonly int $jsonFlags;
+    private const int FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
 
     public function __construct(
-        private readonly ContextNormalizer $normalizer = new ContextNormalizer(),
-        private readonly bool $prettyPrint = false,
-        private readonly bool $includeTraceFields = true,
-    ) {
-        $this->jsonFlags = self::DEFAULT_JSON_FLAGS
-            | ($this->prettyPrint ? JSON_PRETTY_PRINT : 0);
-    }
+        private ContextNormalizer $normalizer = new ContextNormalizer(),
+        private bool $prettyPrint = false,
+        private bool $includeTraceFields = true,
+    ) {}
 
+    #[\Override]
     public function format(LogEntry $entry): string
     {
-        $record = $this->buildRecord($entry);
+        $record = $this->record($entry);
 
         try {
-            return json_encode($record, $this->jsonFlags) . "\n";
-        } catch (\JsonException $exception) {
-            // Fallback: encode with sanitized values
-            $record['context'] = ['__encoding_error' => $exception->getMessage()];
-            $record['extra'] = [];
-
-            return json_encode($record, $this->jsonFlags) . "\n";
+            $json = $this->encode($record);
+        } catch (JsonException $exception) {
+            $json = $this->encode([...$record, 'context' => ['__encoding_error' => $exception->getMessage()], 'extra' => []]);
         }
+
+        return ($this->prettyPrint ? $json : Escaper::text($json)) . "\n";
     }
 
-    /** @param list<LogEntry> $entries */
+    #[\Override]
     public function formatBatch(array $entries): string
     {
-        $output = '';
-        foreach ($entries as $entry) {
-            $output .= $this->format($entry);
-        }
-
-        return $output;
+        return implode('', array_map($this->format(...), $entries));
     }
 
-    // ── Record Assembly ───────────────────────────────────────────────
-
     /** @return array<string, mixed> */
-    private function buildRecord(LogEntry $entry): array
+    private function record(LogEntry $entry): array
     {
         $record = [
-            'timestamp' => $entry->getTimestamp()->format(\DateTimeInterface::RFC3339_EXTENDED),
-            'level' => $entry->getLevel()->toPsr3String(),
-            'level_code' => $entry->getLevel()->toSeverityCode(),
-            'channel' => $entry->getChannel(),
-            'message' => $entry->getMessage(),
+            'timestamp' => $entry->timestamp->format(DateTimeInterface::RFC3339_EXTENDED),
+            'level' => $entry->level->toPsr3String(),
+            'level_code' => $entry->level->toSeverityCode(),
+            'channel' => $entry->channel,
+            'message' => $entry->message,
         ];
 
-        $context = $entry->getContext();
-        if ([] !== $context) {
-            $record['context'] = $this->normalizer->normalize($context);
+        if ($entry->context !== []) {
+            $record['context'] = $this->normalizer->normalize($entry->context);
         }
 
-        if ($this->includeTraceFields) {
-            $trace = $entry->getTrace();
-            if (null !== $trace) {
-                $record['trace_id'] = $trace->traceId;
-                $record['span_id'] = $trace->spanId;
-                if (null !== $trace->parentSpanId) {
-                    $record['parent_span_id'] = $trace->parentSpanId;
-                }
+        if ($this->includeTraceFields && $entry->trace !== null) {
+            $record['trace_id'] = $entry->trace->traceId;
+            $record['span_id'] = $entry->trace->spanId;
+
+            if ($entry->trace->parentSpanId !== null) {
+                $record['parent_span_id'] = $entry->trace->parentSpanId;
             }
         }
 
-        $extra = $entry->getExtra();
-        if ([] !== $extra) {
-            $record['extra'] = $this->normalizer->normalize($extra);
+        if ($entry->extra !== []) {
+            $record['extra'] = $this->normalizer->normalize($entry->extra);
         }
 
         return $record;
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     *
+     * @throws JsonException
+     */
+    private function encode(array $record): string
+    {
+        return json_encode($record, self::FLAGS | ($this->prettyPrint ? JSON_PRETTY_PRINT : 0));
     }
 }

@@ -5,36 +5,44 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Sink;
 
 use KaririCode\Logging\Contract\Sink;
-use KaririCode\Logging\Exception\SinkException;
+use KaririCode\Logging\Exception\ConfigurationException;
+
+// ── Sink: StreamSink ─────────────────────────────────────────────────
+// A file or stream wrapper, opened lazily, written under a lock.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Stream-based sink — writes log data via fopen/fwrite.
+ * Writes records to a file or any writable stream wrapper (`php://stderr`,
+ * `php://memory`). It opens the stream on the first write, creates the
+ * directory of a plain file path when `directoryPermissions` is set, and
+ * holds an exclusive lock while it writes when `useLocking` is on, so the
+ * records of several processes appending to one file do not interleave. A
+ * failure to open or write returns false and adds to failures().
  *
- * Supports any PHP stream wrapper: local files, php://memory,
- * php://temp, compress.zlib://, etc.
+ * Preconditions: `path` is not empty; `mode` is a writing mode: a, w, c
+ * or x, with an optional b. ConfigurationException otherwise.
  *
- * ## File Locking
+ * Thread-safety: holds one stream; one instance per process or worker.
  *
- * When writing to local files, uses LOCK_EX to prevent concurrent
- * write corruption in multi-process environments. Locking can be
- * disabled for non-file streams.
+ * Side effects: creates directories; opens, locks and writes the file.
  *
- * ## Lazy Initialization
+ * Example:
  *
- * The file handle is opened on first write(), not at construction.
- * This avoids unnecessary I/O when loggers are bootstrapped but
- * never used (e.g., debug channel in production).
+ *     $sink = new StreamSink('/var/log/app/app.log');
+ *     $sink->write("one record\n");
  *
- * @package KaririCode\Logging\Sink
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: ADR-002; PHP manual, flock() and fopen() modes.
+ *
+ * @see https://www.php.net/manual/en/function.flock.php
  */
 final class StreamSink implements Sink
 {
+    private const array MODES = ['a', 'ab', 'w', 'wb', 'c', 'cb', 'x', 'xb'];
+
     /** @var resource|null */
     private mixed $handle = null;
 
-    private int $errorCount = 0;
+    private int $failures = 0;
 
     public function __construct(
         private readonly string $path,
@@ -42,95 +50,88 @@ final class StreamSink implements Sink
         private readonly ?int $directoryPermissions = 0o755,
         private readonly string $mode = 'a',
     ) {
+        if ($path === '') {
+            throw ConfigurationException::invalidSetting('StreamSink', 'the path must not be empty');
+        }
+
+        if (!in_array(needle: $mode, haystack: self::MODES, strict: true)) {
+            throw ConfigurationException::invalidSetting('StreamSink', 'the mode must be a, w, c or x, with an optional b');
+        }
     }
 
+    #[\Override]
     public function write(string $data): bool
     {
-        $handle = $this->acquireHandle();
-        if (null === $handle) {
-            return false;
-        }
+        $handle = $this->open();
 
-        try {
-            if ($this->useLocking) {
-                flock($handle, LOCK_EX);
-            }
-
-            $written = fwrite($handle, $data);
-
-            if ($this->useLocking) {
-                flock($handle, LOCK_UN);
-            }
-
-            if (false === $written) {
-                ++$this->errorCount;
-
-                return false;
-            }
-
-            return true;
-        } catch (\Throwable) {
-            ++$this->errorCount;
+        if ($handle === null) {
+            ++$this->failures;
 
             return false;
         }
+
+        $locked = $this->useLocking && flock($handle, LOCK_EX);
+        $written = StreamWriter::writeAll($handle, $data);
+
+        if ($locked) {
+            flock($handle, LOCK_UN);
+        }
+
+        if (!$written) {
+            ++$this->failures;
+        }
+
+        return $written;
     }
 
+    #[\Override]
     public function flush(): void
     {
-        if (null !== $this->handle && is_resource($this->handle)) {
+        if ($this->handle !== null) {
             fflush($this->handle);
         }
     }
 
+    #[\Override]
     public function close(): void
     {
-        if (null !== $this->handle && is_resource($this->handle)) {
-            $this->flush();
-            fclose($this->handle);
-            $this->handle = null;
+        $handle = $this->handle;
+        $this->handle = null;
+
+        if ($handle !== null) {
+            fflush($handle);
+            fclose($handle);
         }
     }
 
-    public function getErrorCount(): int
+    /** Writes that failed since the sink was built, opening failures included. */
+    public function failures(): int
     {
-        return $this->errorCount;
+        return $this->failures;
     }
 
-    // ── Handle Management ─────────────────────────────────────────────
-
     /** @return resource|null */
-    private function acquireHandle(): mixed
+    private function open(): mixed
     {
-        if (null !== $this->handle && is_resource($this->handle)) {
+        if ($this->handle !== null) {
             return $this->handle;
         }
 
-        $this->ensureDirectoryExists();
-
+        $this->createDirectory();
         $handle = @fopen($this->path, $this->mode);
-        if (false === $handle) {
-            ++$this->errorCount;
-
-            return null;
-        }
-
-        $this->handle = $handle;
+        $this->handle = $handle === false ? null : $handle;
 
         return $this->handle;
     }
 
-    private function ensureDirectoryExists(): void
+    private function createDirectory(): void
     {
-        if (null === $this->directoryPermissions) {
-            return;
-        }
-
         $directory = dirname($this->path);
-        if ('' === $directory || is_dir($directory)) {
+
+        if ($this->directoryPermissions === null || str_contains($this->path, '://') || is_dir($directory)) {
             return;
         }
 
-        @mkdir($directory, $this->directoryPermissions, recursive: true);
+        @mkdir(directory: $directory, permissions: $this->directoryPermissions, recursive: true);
     }
 }

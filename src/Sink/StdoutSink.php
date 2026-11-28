@@ -6,48 +6,71 @@ namespace KaririCode\Logging\Sink;
 
 use KaririCode\Logging\Contract\Sink;
 
+// ── Sink: StdoutSink ─────────────────────────────────────────────────
+// Standard output or error, where containers collect logs.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Standard output/error sink — writes to php://stdout or php://stderr.
+ * Writes records to standard output, or to standard error with
+ * `useStderr`, where container runtimes and process managers collect
+ * them. It opens `php://stdout` or `php://stderr` on the first write, so
+ * it works under every SAPI, not only the CLI that defines STDOUT.
  *
- * Primary sink for containerized (Docker/Kubernetes) and 12-factor
- * applications where logs are captured by the container runtime.
+ * Preconditions: none.
  *
- * ## Container Best Practices
+ * Thread-safety: holds one stream; one instance per process or worker.
  *
- * - INFO and below → stdout (container runtime captures as "normal")
- * - WARNING and above → stderr (container runtime captures as "error")
+ * Side effects: writes to standard output or error.
  *
- * @package KaririCode\Logging\Sink
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Example:
+ *
+ *     $handler = new StreamHandler(sink: new StdoutSink(useStderr: true), formatter: new JsonFormatter());
+ *
+ * References: The Twelve-Factor App, XI (logs as event streams); ADR-002.
+ *
+ * @see https://12factor.net/logs
  */
 final class StdoutSink implements Sink
 {
-    /** @var resource */
-    private readonly mixed $stream;
+    /** @var resource|null */
+    private mixed $stream = null;
 
     public function __construct(
         private readonly bool $useStderr = false,
-    ) {
-        $this->stream = $this->useStderr
-            ? \STDERR
-            : \STDOUT;
-    }
+    ) {}
 
+    #[\Override]
     public function write(string $data): bool
     {
-        $written = @fwrite($this->stream, $data);
+        if ($this->stream === null) {
+            $stream = @fopen($this->useStderr ? 'php://stderr' : 'php://stdout', 'wb');
 
-        return false !== $written;
+            if ($stream === false) {
+                return false;
+            }
+
+            $this->stream = $stream;
+        }
+
+        return StreamWriter::writeAll($this->stream, $data);
     }
 
+    #[\Override]
     public function flush(): void
     {
-        fflush($this->stream);
+        if ($this->stream !== null) {
+            fflush($this->stream);
+        }
     }
 
+    #[\Override]
     public function close(): void
     {
-        // Do not close STDOUT/STDERR — they belong to the process
+        $stream = $this->stream;
+        $this->stream = null;
+
+        if ($stream !== null) {
+            fclose($stream);
+        }
     }
 }

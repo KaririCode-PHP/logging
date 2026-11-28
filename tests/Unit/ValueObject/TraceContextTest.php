@@ -4,89 +4,120 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Tests\Unit\ValueObject;
 
+use KaririCode\Logging\Exception\InvalidTraceContextException;
+use KaririCode\Logging\Exception\LogCode;
+use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\ValueObject\TraceContext;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class TraceContextTest extends TestCase
 {
-    public function testConstructionWithAllFields(): void
+    public function testKeepsValidIds(): void
     {
-        $trace = new TraceContext(
-            traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
-            spanId: '00f067aa0ba902b7',
-            parentSpanId: 'abcdef1234567890',
-        );
+        $trace = Entries::trace();
 
-        self::assertSame('4bf92f3577b34da6a3ce929d0e0e4736', $trace->traceId);
-        self::assertSame('00f067aa0ba902b7', $trace->spanId);
-        self::assertSame('abcdef1234567890', $trace->parentSpanId);
+        self::assertSame(Entries::TRACE_ID, $trace->traceId);
+        self::assertSame(Entries::SPAN_ID, $trace->spanId);
+        self::assertSame(Entries::PARENT_SPAN_ID, $trace->parentSpanId);
+        self::assertNull(Entries::trace(withParent: false)->parentSpanId);
     }
 
-    public function testConstructionWithoutParentSpan(): void
+    /** @return iterable<string, array{string}> */
+    public static function invalidTraceIds(): iterable
     {
-        $trace = new TraceContext(
-            traceId: 'aabbccdd11223344aabbccdd11223344',
-            spanId: '1122334455667788',
-        );
-
-        self::assertNull($trace->parentSpanId);
+        yield 'uppercase' => ['4BF92F3577B34DA6A3CE929D0E0E4736'];
+        yield 'too short' => ['4bf92f3577b34da6a3ce929d0e0e473'];
+        yield 'too long' => ['4bf92f3577b34da6a3ce929d0e0e47360'];
+        yield 'not hexadecimal' => ['4bf92f3577b34da6a3ce929d0e0e473g'];
+        yield 'all zero' => [str_repeat('0', 32)];
+        yield 'trailing newline' => [Entries::TRACE_ID . "\n"];
     }
 
-    public function testGenerateProducesValidLengths(): void
+    #[DataProvider('invalidTraceIds')]
+    public function testRejectsTraceIdsW3cDoesNotAllow(string $traceId): void
     {
-        $trace = TraceContext::generate();
+        $this->expectException(InvalidTraceContextException::class);
+        $this->expectExceptionCode(LogCode::InvalidTraceId->value);
 
-        self::assertSame(32, strlen($trace->traceId), 'trace_id must be 32 hex chars');
-        self::assertSame(16, strlen($trace->spanId), 'span_id must be 16 hex chars');
-        self::assertNull($trace->parentSpanId);
+        new TraceContext(traceId: $traceId, spanId: Entries::SPAN_ID);
     }
 
-    public function testGenerateProducesHexStrings(): void
+    /** @return iterable<string, array{string}> */
+    public static function invalidSpanIds(): iterable
     {
-        $trace = TraceContext::generate();
-
-        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $trace->traceId);
-        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/', $trace->spanId);
+        yield 'uppercase' => ['00F067AA0BA902B7'];
+        yield 'too short' => ['00f067aa0ba902b'];
+        yield 'all zero' => [str_repeat('0', 16)];
+        yield 'trailing newline' => [Entries::SPAN_ID . "\n"];
     }
 
-    public function testGenerateProducesUniqueIds(): void
+    #[DataProvider('invalidSpanIds')]
+    public function testRejectsSpanIdsW3cDoesNotAllow(string $spanId): void
     {
-        $trace1 = TraceContext::generate();
-        $trace2 = TraceContext::generate();
+        try {
+            new TraceContext(traceId: Entries::TRACE_ID, spanId: $spanId);
+            self::fail('expected InvalidTraceContextException');
+        } catch (InvalidTraceContextException $e) {
+            self::assertSame(LogCode::InvalidSpanId, $e->errorCode);
+            self::assertStringContainsString('A span ID', $e->getMessage());
+        }
 
-        self::assertNotSame($trace1->traceId, $trace2->traceId);
-        self::assertNotSame($trace1->spanId, $trace2->spanId);
+        try {
+            new TraceContext(traceId: Entries::TRACE_ID, spanId: Entries::SPAN_ID, parentSpanId: $spanId);
+            self::fail('expected InvalidTraceContextException');
+        } catch (InvalidTraceContextException $e) {
+            self::assertSame(LogCode::InvalidSpanId, $e->errorCode);
+            self::assertStringContainsString('A parent span ID', $e->getMessage());
+        }
     }
 
-    public function testToArrayContainsAllFields(): void
+    public function testGenerateStartsATraceWithRandomIds(): void
     {
-        $trace = new TraceContext(
-            traceId: 'aabb',
-            spanId: 'ccdd',
-            parentSpanId: 'eeff',
-        );
+        $first = TraceContext::generate();
+        $second = TraceContext::generate();
 
-        $expected = [
-            'trace_id' => 'aabb',
-            'span_id' => 'ccdd',
-            'parent_span_id' => 'eeff',
-        ];
-
-        self::assertSame($expected, $trace->toArray());
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $first->traceId);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $first->spanId);
+        self::assertNull($first->parentSpanId);
+        self::assertNotSame($first->traceId, $second->traceId);
+        self::assertNotSame($first->spanId, $second->spanId);
     }
 
-    public function testToArrayWithNullParent(): void
+    public function testATraceparentStartsAChildSpanInItsTrace(): void
     {
-        $trace = new TraceContext(traceId: 'aabb', spanId: 'ccdd');
+        $trace = TraceContext::fromTraceparent(' 00-' . Entries::TRACE_ID . '-' . Entries::SPAN_ID . '-01 ');
 
-        self::assertNull($trace->toArray()['parent_span_id']);
+        self::assertNotNull($trace);
+        self::assertSame(Entries::TRACE_ID, $trace->traceId);
+        self::assertSame(Entries::SPAN_ID, $trace->parentSpanId);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $trace->spanId);
+        self::assertNotSame(Entries::SPAN_ID, $trace->spanId);
     }
 
-    public function testIsReadonly(): void
+    public function testALaterVersionMayCarryMoreFields(): void
     {
-        $trace = new TraceContext(traceId: 'a', spanId: 'b');
-        $reflection = new \ReflectionClass($trace);
+        $trace = TraceContext::fromTraceparent('cc-' . Entries::TRACE_ID . '-' . Entries::SPAN_ID . '-01-what-comes-next');
 
-        self::assertTrue($reflection->isReadOnly());
+        self::assertSame(Entries::TRACE_ID, $trace?->traceId);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function unusableTraceparents(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'garbage' => ['not a header'];
+        yield 'version ff' => ['ff-' . Entries::TRACE_ID . '-' . Entries::SPAN_ID . '-01'];
+        yield 'version 00 with more fields' => ['00-' . Entries::TRACE_ID . '-' . Entries::SPAN_ID . '-01-extra'];
+        yield 'zero trace' => ['00-' . str_repeat('0', 32) . '-' . Entries::SPAN_ID . '-01'];
+        yield 'zero parent' => ['00-' . Entries::TRACE_ID . '-' . str_repeat('0', 16) . '-01'];
+        yield 'uppercase' => ['00-' . strtoupper(Entries::TRACE_ID) . '-' . Entries::SPAN_ID . '-01'];
+        yield 'short flags' => ['00-' . Entries::TRACE_ID . '-' . Entries::SPAN_ID . '-1'];
+    }
+
+    #[DataProvider('unusableTraceparents')]
+    public function testAnUnusableTraceparentGivesNull(string $header): void
+    {
+        self::assertNull(TraceContext::fromTraceparent($header));
     }
 }

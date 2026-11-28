@@ -4,32 +4,34 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Contract;
 
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Contract: Sampler ────────────────────────────────────────────────
+// Decides which entries of a busy channel reach the handlers.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Sampling strategy — controls which log entries are actually processed.
+ * Lets a busy channel keep a share of its routine entries: a fixed rate
+ * per level, or a rate that follows the volume. The built-in samplers keep
+ * every error and every entry with an exception.
  *
- * Samplers sit between the processor pipeline and handlers. They decide
- * whether a given entry should proceed to handlers or be discarded.
- * This controls log volume in high-throughput systems.
+ * Preconditions: shouldSample() runs after the processors; it may throw,
+ * and the channel logger then keeps the entry (ADR-002).
  *
- * ## ARFA 1.3 P3: Adaptive Context Awareness
+ * Thread-safety: implementations may count entries; one instance per
+ * process or worker.
  *
- * The AdaptiveSampler implementation dynamically adjusts sampling rates
- * based on system throughput, error rates, and handler backpressure.
+ * Side effects: implementation-defined; the built-in samplers have none.
  *
- * ## Sampling Guarantees
+ * Example:
  *
- * - ERROR and above: ALWAYS sampled (100%)
- * - Entries with 'exception' context key: ALWAYS sampled
- * - Other levels: configurable per-level rates
+ *     $logger = new ChannelLogger(channel: 'http', handlers: [$handler], sampler: new RateSampler(['debug' => 0.1]));
  *
- * @package KaririCode\Logging\Contract
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: ADR-001.
+ *
+ * @see https://opentelemetry.io/docs/concepts/sampling/
  */
 interface Sampler
 {
-    /**
-     * Determines whether the given log entry should be processed.
-     */
     public function shouldSample(LogEntry $entry): bool;
 }

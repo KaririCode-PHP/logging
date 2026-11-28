@@ -4,238 +4,220 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Formatter;
 
-/**
- * Recursively normalizes log context values for safe serialization.
- *
- * Converts arbitrary PHP values into JSON-safe scalars and arrays.
- * Handles circular references, deep nesting, and non-serializable
- * objects (resources, closures, fibers).
- *
- * ## Normalization Rules
- *
- * | PHP Type        | Normalized To                          |
- * |-----------------|----------------------------------------|
- * | scalar / null   | Unchanged                              |
- * | array           | Recursively normalized                 |
- * | \Throwable      | Structured: class, message, code, file |
- * | \DateTimeInterface | ISO 8601 string                     |
- * | \Stringable     | (string) $value                        |
- * | \BackedEnum     | $value->value                          |
- * | \UnitEnum       | $value->name                           |
- * | object          | Class name + public properties          |
- * | resource        | "resource(type)"                       |
- * | Closure / Fiber | "Closure()" / "Fiber()"                |
- *
- * ## Depth Protection
- *
- * Recursion stops at the configured maxDepth (default: 9). Beyond that,
- * arrays/objects are replaced with "[max depth reached]".
- *
- * @package KaririCode\Logging\Formatter
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
- */
-final class ContextNormalizer
-{
-    private const int DEFAULT_MAX_DEPTH = 9;
-    private const int DEFAULT_MAX_STRING_LENGTH = 10_000;
+use BackedEnum;
+use Closure;
+use DateTimeInterface;
+use KaririCode\Logging\Attribute\SensitiveField;
+use KaririCode\Logging\Exception\ConfigurationException;
+use ReflectionObject;
+use ReflectionProperty;
+use Stringable;
+use Throwable;
+use UnitEnum;
 
+// ── Formatter: ContextNormalizer ─────────────────────────────────────
+// Turns any context value into data a formatter can encode.
+// ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Turns context and extra values of any type into scalars, strings and
+ * arrays that JSON and logfmt can encode: exceptions become class,
+ * message, code, location, frames and previous exceptions; dates become
+ * RFC 3339 strings; enums their value or name; Stringable objects their
+ * text; other objects their public properties, with `#[SensitiveField]`
+ * properties replaced by their marker (ADR-006). Strings are cut at
+ * `maxStringLength`, nesting at `maxDepth`, cycles are named instead of
+ * followed, and INF and NaN become strings.
+ *
+ * Preconditions: `maxDepth` and `maxStringLength` are at least 1;
+ * ConfigurationException otherwise.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: reads public properties, which may run property hooks.
+ *
+ * Example:
+ *
+ *     (new ContextNormalizer())->normalize(['at' => new DateTimeImmutable('2026-11-28'), 'error' => $e]);
+ *     // ['at' => '2026-11-28T00:00:00.000+00:00', 'error' => ['class' => 'RuntimeException', …]]
+ *
+ * References: RFC 3339; RFC 8259; ADR-005, ADR-006.
+ *
+ * @see https://www.rfc-editor.org/rfc/rfc8259
+ */
+final readonly class ContextNormalizer
+{
     public function __construct(
-        private readonly int $maxDepth = self::DEFAULT_MAX_DEPTH,
-        private readonly int $maxStringLength = self::DEFAULT_MAX_STRING_LENGTH,
+        public int $maxDepth = 9,
+        public int $maxStringLength = 10_000,
     ) {
+        if ($maxDepth < 1 || $maxStringLength < 1) {
+            throw ConfigurationException::invalidSetting('ContextNormalizer', 'maxDepth and maxStringLength must be at least 1');
+        }
     }
 
     /**
-     * Normalizes an arbitrary value for JSON-safe serialization.
+     * The value as null, booleans, numbers, strings and arrays of them.
      *
-     * @param array<int, object> $objectRefs Circular reference tracker
+     * @return null|bool|int|float|string|array<array-key, mixed>
      */
-    public function normalize(mixed $value, int $depth = 0, array &$objectRefs = []): mixed
+    public function normalize(mixed $value): bool|int|float|string|array|null
+    {
+        $visiting = [];
+
+        return $this->walk(value: $value, depth: 0, visiting: $visiting);
+    }
+
+    /**
+     * @param array<int, true> $visiting the objects on the current path, by spl_object_id()
+     *
+     * @return null|bool|int|float|string|array<array-key, mixed>
+     */
+    private function walk(mixed $value, int $depth, array &$visiting): bool|int|float|string|array|null
     {
         if ($depth > $this->maxDepth) {
             return '[max depth reached]';
         }
 
-        if (null === $value || is_scalar($value)) {
-            return $this->normalizeScalar($value);
+        if ($value === null || is_scalar($value)) {
+            return $this->scalar($value);
         }
 
         if (is_array($value)) {
-            return $this->normalizeArray($value, $depth, $objectRefs);
-        }
-
-        if ($value instanceof \Throwable) {
-            return $this->normalizeThrowable($value, $depth, $objectRefs);
-        }
-
-        if ($value instanceof \DateTimeInterface) {
-            return $value->format(\DateTimeInterface::RFC3339_EXTENDED);
-        }
-
-        if ($value instanceof \BackedEnum) {
-            return $value->value;
-        }
-
-        if ($value instanceof \UnitEnum) {
-            return $value->name;
-        }
-
-        if ($value instanceof \Stringable) {
-            return $this->truncateString((string) $value);
-        }
-
-        if ($value instanceof \Closure) {
-            return 'Closure()';
-        }
-
-        if ($value instanceof \Fiber) {
-            return 'Fiber()';
+            return $this->items(items: $value, depth: $depth, visiting: $visiting);
         }
 
         if (is_object($value)) {
-            return $this->normalizeObject($value, $depth, $objectRefs);
+            return $this->object(value: $value, depth: $depth, visiting: $visiting);
         }
 
-        if (is_resource($value)) {
-            return 'resource(' . get_resource_type($value) . ')';
-        }
-
-        return '[unknown type]';
+        return is_resource($value) ? 'resource(' . get_resource_type($value) . ')' : '[' . get_debug_type($value) . ']';
     }
 
-    // ── Scalar ────────────────────────────────────────────────────────
-
-    private function normalizeScalar(null|bool|int|float|string $value): null|bool|int|float|string
+    private function scalar(bool|int|float|string|null $value): bool|int|float|string|null
     {
-        if (is_float($value)) {
-            if (is_infinite($value)) {
-                return $value > 0 ? 'INF' : '-INF';
-            }
-            if (is_nan($value)) {
-                return 'NaN';
-            }
+        if (is_string($value)) {
+            return $this->truncate($value);
         }
 
-        if (is_string($value)) {
-            return $this->truncateString($value);
+        if (is_float($value) && !is_finite($value)) {
+            return is_nan($value) ? 'NaN' : ($value === \INF ? 'INF' : '-INF');
         }
 
         return $value;
     }
 
-    // ── Array ─────────────────────────────────────────────────────────
-
     /**
-     * @param array<mixed> $value
-     * @param array<int, object> $objectRefs
-     * @return array<mixed>
+     * @param array<array-key, mixed> $items
+     * @param array<int, true>        $visiting
+     *
+     * @return array<array-key, mixed>
      */
-    private function normalizeArray(array $value, int $depth, array &$objectRefs): array
+    private function items(array $items, int $depth, array &$visiting): array
     {
         $normalized = [];
-        foreach ($value as $key => $item) {
-            $normalized[$key] = $this->normalize($item, $depth + 1, $objectRefs);
+
+        /** @var mixed $item */
+        foreach ($items as $key => $item) {
+            $normalized[$key] = $this->walk(value: $item, depth: $depth + 1, visiting: $visiting);
         }
 
         return $normalized;
     }
 
-    // ── Throwable ─────────────────────────────────────────────────────
+    /**
+     * @param array<int, true> $visiting
+     *
+     * @return array<array-key, mixed>|int|string
+     */
+    private function object(object $value, int $depth, array &$visiting): array|int|string
+    {
+        return match (true) {
+            $value instanceof Throwable => $this->throwable($value, $depth),
+            $value instanceof DateTimeInterface => $value->format(DateTimeInterface::RFC3339_EXTENDED),
+            $value instanceof BackedEnum => $value->value,
+            $value instanceof UnitEnum => $value->name,
+            $value instanceof Stringable => $this->truncate((string) $value),
+            $value instanceof Closure => 'Closure',
+            default => $this->properties(value: $value, depth: $depth, visiting: $visiting),
+        };
+    }
 
     /**
-     * @param array<int, object> $objectRefs
-     * @return array<string, mixed>
+     * @param array<int, true> $visiting
+     *
+     * @return array<string, mixed>|string
      */
-    private function normalizeThrowable(\Throwable $throwable, int $depth, array &$objectRefs): array
+    private function properties(object $value, int $depth, array &$visiting): array|string
     {
-        $result = [
+        $id = spl_object_id($value);
+
+        if (isset($visiting[$id])) {
+            return '[circular ' . $value::class . ']';
+        }
+
+        $visiting[$id] = true;
+        $fields = ['__class' => $value::class];
+
+        foreach ((new ReflectionObject($value))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+            if (!$property->isStatic() && $property->isInitialized($value)) {
+                $fields[$property->getName()] = $this->property(property: $property, value: $value, depth: $depth, visiting: $visiting);
+            }
+        }
+
+        unset($visiting[$id]);
+
+        return $fields;
+    }
+
+    /**
+     * @param array<int, true> $visiting
+     *
+     * @return null|bool|int|float|string|array<array-key, mixed>
+     */
+    private function property(ReflectionProperty $property, object $value, int $depth, array &$visiting): bool|int|float|string|array|null
+    {
+        $sensitive = $property->getAttributes(SensitiveField::class);
+
+        return $sensitive === [] ? $this->walk(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting) : $sensitive[0]->newInstance()->replacement;
+    }
+
+    /** @return array<string, mixed> */
+    private function throwable(Throwable $throwable, int $depth): array
+    {
+        $fields = [
             'class' => $throwable::class,
-            'message' => $throwable->getMessage(),
+            'message' => $this->truncate($throwable->getMessage()),
             'code' => $throwable->getCode(),
             'file' => $throwable->getFile() . ':' . $throwable->getLine(),
         ];
 
         if ($depth < $this->maxDepth) {
-            $result['trace'] = $this->normalizeStackTrace($throwable);
+            $fields['trace'] = self::frames($throwable);
+            $previous = $throwable->getPrevious();
+
+            if ($previous !== null) {
+                $fields['previous'] = $this->throwable($previous, $depth + 1);
+            }
         }
 
-        $previous = $throwable->getPrevious();
-        if (null !== $previous && $depth < $this->maxDepth) {
-            $result['previous'] = $this->normalizeThrowable($previous, $depth + 1, $objectRefs);
-        }
-
-        return $result;
+        return $fields;
     }
 
-    /**
-     * @return list<string>
-     */
-    private function normalizeStackTrace(\Throwable $throwable): array
+    /** @return list<string> "file:line Class->method" per frame */
+    private static function frames(Throwable $throwable): array
     {
         $frames = [];
+
         foreach ($throwable->getTrace() as $frame) {
-            $entry = '';
-            if (isset($frame['file'])) {
-                $entry .= $frame['file'] . ':' . ($frame['line'] ?? '?');
-            }
-            if (isset($frame['class'])) {
-                $entry .= ' ' . $frame['class'] . ($frame['type'] ?? '::') . ($frame['function'] ?? '');
-            } elseif (isset($frame['function'])) {
-                $entry .= ' ' . $frame['function'];
-            }
-            $frames[] = trim($entry);
+            $frames[] = StackFrame::describe($frame);
         }
 
         return $frames;
     }
 
-    // ── Object ────────────────────────────────────────────────────────
-
-    /**
-     * @param array<int, object> $objectRefs
-     * @return array<string, mixed>
-     */
-    private function normalizeObject(object $value, int $depth, array &$objectRefs): array
+    private function truncate(string $text): string
     {
-        $objectId = spl_object_id($value);
-
-        foreach ($objectRefs as $refId => $ref) {
-            if ($refId === $objectId) {
-                return ['[circular: ' . $value::class . '#' . $objectId . ']'];
-            }
-        }
-
-        $objectRefs[$objectId] = $value;
-
-        $result = ['__class' => $value::class];
-
-        try {
-            $reflection = new \ReflectionClass($value);
-            foreach ($reflection->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
-                if ($property->isInitialized($value)) {
-                    $result[$property->getName()] = $this->normalize(
-                        $property->getValue($value),
-                        $depth + 1,
-                        $objectRefs,
-                    );
-                }
-            }
-        } catch (\ReflectionException) {
-            $result['__error'] = 'Cannot reflect object';
-        }
-
-        return $result;
-    }
-
-    // ── Helpers ───────────────────────────────────────────────────────
-
-    private function truncateString(string $value): string
-    {
-        if (mb_strlen($value, 'UTF-8') <= $this->maxStringLength) {
-            return $value;
-        }
-
-        return mb_substr($value, 0, $this->maxStringLength, 'UTF-8') . '...[truncated]';
+        return mb_strlen($text, 'UTF-8') <= $this->maxStringLength ? $text : mb_substr(string: $text, start: 0, length: $this->maxStringLength, encoding: 'UTF-8') . '...[truncated]';
     }
 }

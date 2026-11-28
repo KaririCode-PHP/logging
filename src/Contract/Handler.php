@@ -4,56 +4,49 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Contract;
 
+use KaririCode\Logging\ValueObject\LogEntry;
+
+// ── Contract: Handler ────────────────────────────────────────────────
+// Writes entries somewhere: a sink, another handler, nowhere.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Log handler — dispatches log entries to a destination.
+ * Takes the entries a channel logger keeps and writes them: formatted to a
+ * sink, buffered, filtered by level, or passed to a fallback. The channel
+ * logger asks isHandling() first and calls handle() only for entries the
+ * handler accepts; a false return means the entry was not written and
+ * reaches the logger's failure callback.
  *
- * Handlers receive enriched, sampled log entries and write them to sinks
- * (files, sockets, stdout) via formatters. Each handler owns a formatter
- * and a sink, composing them at handle() time.
+ * Preconditions: handle() may throw; the channel logger catches it, so a
+ * failing handler never fails the code that logs (ADR-002).
  *
- * ## Handler Composition (ARFA 1.3 P2)
+ * Thread-safety: implementations may hold buffers and open streams; one
+ * instance per process or worker.
  *
- * ```
- * LogEntry → Handler::handle(entry)
- *              → Formatter::format(entry) → string
- *              → Sink::write(formatted)   → I/O
- * ```
+ * Side effects: implementation-defined (files, sockets, standard output).
  *
- * Handlers MUST be fail-safe: a logging failure MUST NOT propagate to the
- * application. Failed writes SHOULD be reported via the handler's close()
- * or via ObservabilityBridge metrics.
+ * Example:
  *
- * ## Lifecycle
+ *     final class CountingHandler implements Handler
+ *     {
+ *         public int $count = 0;
+ *         public function handle(LogEntry $entry): bool { ++$this->count; return true; }
+ *         public function isHandling(LogEntry $entry): bool { return true; }
+ *         public function close(): void {}
+ *     }
  *
- * ```
- * construct → handle() → handle() → ... → close()
- * ```
+ * References: ADR-001, ADR-002.
  *
- * close() flushes buffers and releases I/O resources. Handlers that
- * buffer entries (e.g., BufferedHandler) MUST flush on close().
- *
- * @package KaririCode\Logging\Contract
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * @see https://www.php-fig.org/psr/psr-3/
  */
 interface Handler
 {
-    /**
-     * Handles a log entry by formatting and writing to the sink.
-     *
-     * Returns true if the entry was successfully handled, false on failure.
-     * Implementations MUST NOT throw exceptions — failures are silent to
-     * the application layer.
-     */
+    /** True when the entry was written. */
     public function handle(LogEntry $entry): bool;
 
-    /**
-     * Whether this handler handles entries at the given level.
-     */
+    /** True when this handler wants the entry; nothing is written. */
     public function isHandling(LogEntry $entry): bool;
 
-    /**
-     * Flushes any buffered entries and releases I/O resources.
-     */
+    /** Flushes buffers and releases streams; the handler may reopen them. */
     public function close(): void;
 }

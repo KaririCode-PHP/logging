@@ -4,47 +4,38 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Contract;
 
+// ── Contract: Sink ───────────────────────────────────────────────────
+// The destination of formatted records: a file, a socket, a stream.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Sink — protocol-agnostic I/O transport for formatted log data.
+ * Writes formatted records to a destination: a file, a socket, standard
+ * output or error. A sink reports failure with false instead of throwing,
+ * so a full disk or a dropped connection never fails the code that logs;
+ * it opens its stream on the first write and reopens it after close().
  *
- * Sinks decouple handlers from specific I/O mechanisms (ARFA 1.3 P4:
- * Protocol Agnosticism). A handler formats an entry into a string, then
- * delegates the actual write to a sink.
+ * Preconditions: write() takes complete records; a sink writes all of a
+ * record or reports false.
  *
- * ## Sink Types
+ * Thread-safety: implementations hold one stream; one instance per process
+ * or worker.
  *
- * | Sink        | Transport              | Use Case               |
- * |-------------|------------------------|------------------------|
- * | StreamSink  | fopen/fwrite (file)    | File logging           |
- * | SocketSink  | TCP/UDP socket         | Remote syslog, Loki    |
- * | StdoutSink  | php://stdout/stderr    | Containers, 12-factor  |
- * | NullSink    | /dev/null              | Benchmarks, tests      |
+ * Side effects: writes to the destination; opens and closes streams.
  *
- * ## Fail-Safety
+ * Example:
  *
- * Sinks MUST NOT throw on write failure. They return false and
- * increment internal error counters for observability.
+ *     $handler = new StreamHandler(sink: new StreamSink('/var/log/app.log'), formatter: new JsonFormatter());
  *
- * @package KaririCode\Logging\Contract
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * References: ADR-002.
+ *
+ * @see https://www.php.net/manual/en/function.fwrite.php
  */
 interface Sink
 {
-    /**
-     * Writes formatted log data to the underlying transport.
-     *
-     * @return bool True on success, false on write failure.
-     */
+    /** True when every byte of $data was written. */
     public function write(string $data): bool;
 
-    /**
-     * Flushes any internal buffers.
-     */
     public function flush(): void;
 
-    /**
-     * Closes the sink and releases resources.
-     */
     public function close(): void;
 }

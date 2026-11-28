@@ -4,225 +4,294 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Integration;
 
+use Closure;
 use KaririCode\Logging\Contract\Formatter;
 use KaririCode\Logging\Contract\Handler;
 use KaririCode\Logging\Contract\Processor;
-use KaririCode\Logging\Contract\Sampler;
+use KaririCode\Logging\Contract\Sink;
 use KaririCode\Logging\Core\ChannelLogger;
-use KaririCode\Logging\Enum\FormatterType;
+use KaririCode\Logging\Core\ChannelRegistry;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
+use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\Formatter\JsonFormatter;
 use KaririCode\Logging\Formatter\LineFormatter;
 use KaririCode\Logging\Formatter\LogfmtFormatter;
+use KaririCode\Logging\Handler\RotatingFileHandler;
 use KaririCode\Logging\Handler\StreamHandler;
-use KaririCode\Logging\Sampler\AlwaysSampler;
+use KaririCode\Logging\Processor\ExceptionProcessor;
+use KaririCode\Logging\Processor\HostProcessor;
+use KaririCode\Logging\Processor\MemoryProcessor;
+use KaririCode\Logging\Processor\SanitizationProcessor;
+use KaririCode\Logging\Processor\TimestampProcessor;
+use KaririCode\Logging\Processor\TraceContextProcessor;
+use KaririCode\Logging\Sink\NullSink;
+use KaririCode\Logging\Sink\SocketSink;
 use KaririCode\Logging\Sink\StdoutSink;
 use KaririCode\Logging\Sink\StreamSink;
 use KaririCode\Logging\ValueObject\ChannelConfig;
-use Psr\Log\LoggerInterface;
+use KaririCode\Logging\ValueObject\LogEntry;
+use KaririCode\Logging\ValueObject\RotationPolicy;
+
+// ── Integration: ConfiguratorBridge ──────────────────────────────────
+// Channel loggers from the "logging" namespace of a configuration.
+// ─────────────────────────────────────────────────────────────────────
 
 /**
- * Bridges kariricode/configurator configuration arrays to logger instances.
+ * Builds channel loggers from plain configuration, the "logging"
+ * namespace that LoggingConfigProvider declares to kariricode/configurator
+ * (or any array of the same shape):
  *
- * Transforms array-based channel definitions into fully wired ChannelLogger
- * instances. Designed to work with the Configurator component when available,
- * but operates standalone with plain arrays.
+ *     ['default' => 'app', 'channels' => ['app' => [
+ *         'level' => 'info',
+ *         'handlers' => [['type' => 'stream', 'path' => '/var/log/app.log', 'formatter' => 'json', 'level' => 'warning']],
+ *         'processors' => ['trace', 'sanitize'],
+ *     ]]]
  *
- * ## Configuration Schema
+ * Handler types: stream (path, php://stderr by default), rotating (path,
+ * max_files), stdout, stderr, socket (host, port) and null; formatters:
+ * json, line and logfmt; built-in processors: timestamp, trace, memory,
+ * host, exception and sanitize, plus the ones registered with
+ * withProcessor(). Configuration names processors; it never names classes
+ * to instantiate (ADR-007).
  *
- * ```php
- * $config = [
- *     'default_channel' => 'app',
- *     'channels' => [
- *         'app' => [
- *             'level' => 'info',
- *             'handlers' => [
- *                 [
- *                     'type' => 'stream',
- *                     'path' => '/var/log/app.log',
- *                     'formatter' => 'json',
- *                 ],
- *             ],
- *             'processors' => ['timestamp', 'host', 'memory'],
- *         ],
- *         'security' => [
- *             'level' => 'warning',
- *             'handlers' => [
- *                 ['type' => 'stream', 'path' => '/var/log/security.log', 'formatter' => 'json'],
- *                 ['type' => 'stdout', 'formatter' => 'line'],
- *             ],
- *             'processors' => ['timestamp', 'trace', 'sanitization'],
- *         ],
- *     ],
- * ];
- * ```
+ * Preconditions: every key holds the type shown; ConfigurationException
+ * (or InvalidLevelException for a level name) otherwise, while loggers are
+ * built.
  *
- * ## Soft Dependency
+ * Thread-safety: immutable; withProcessor() returns a new bridge.
  *
- * This bridge is always available. When kariricode/configurator is installed,
- * configuration can be loaded from YAML/JSON files via the Configurator
- * component. Without it, arrays are passed directly.
+ * Side effects: none; the loggers open their destinations on first write.
  *
- * @package KaririCode\Logging\Integration
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Example:
+ *
+ *     $registry = (new ConfiguratorBridge())
+ *         ->withProcessor('request', static fn (): Processor => new RequestIdProcessor($requestId))
+ *         ->registry($configuration->get('logging'));
+ *
+ * References: kariricode/contract Configuration\ConfigProvider; ADR-007.
+ *
+ * @see https://github.com/KaririCode-PHP/configurator
  */
-final class ConfiguratorBridge
+final readonly class ConfiguratorBridge
 {
-    /** @var array<string, class-string<Processor>> */
-    private array $processorRegistry = [];
+    /**
+     * @param array<string, Closure(): mixed>                    $processors factories of processors by name; each returns a Processor
+     * @param (Closure(DeliveryException, ?LogEntry): void)|null $onFailure  given to every logger built
+     */
+    public function __construct(
+        private array $processors = [],
+        private ?Closure $onFailure = null,
+    ) {}
 
-    /** @var array<string, Processor> */
-    private array $processorInstances = [];
-
-    public function __construct()
+    /** @param Closure(): mixed $factory returns a Processor */
+    public function withProcessor(string $name, Closure $factory): self
     {
+        return new self(processors: [...$this->processors, $name => $factory], onFailure: $this->onFailure);
     }
 
     /**
-     * Registers a named processor type for configuration resolution.
+     * A registry with a logger for each entry of "channels"; "default", when
+     * present, names the channel unknown names fall back to.
      *
-     * @param class-string<Processor> $className
+     * @param array<array-key, mixed> $logging
      */
-    public function registerProcessorType(string $name, string $className): self
+    public function registry(array $logging): ChannelRegistry
     {
-        $this->processorRegistry[$name] = $className;
+        $channels = $logging['channels'] ?? [];
+        $default = $logging['default'] ?? null;
 
-        return $this;
+        if (!is_array($channels) || ($default !== null && !is_string($default))) {
+            throw ConfigurationException::invalidDefinition('logging', '"channels" must map names to definitions and "default" must be a channel name');
+        }
+
+        $loggers = [];
+
+        /** @var mixed $definition */
+        foreach ($channels as $key => $definition) {
+            $name = (string) $key;
+            $loggers[] = [$name, $this->logger($name, self::map($definition, $name))];
+        }
+
+        $registry = new ChannelRegistry(self::defaultLogger($loggers, $default));
+
+        foreach ($loggers as [$name, $logger]) {
+            $registry->register($name, $logger);
+        }
+
+        return $registry;
     }
 
-    /**
-     * Registers a pre-built processor instance by name.
-     */
-    public function registerProcessor(string $name, Processor $processor): self
+    /** @param list<array{string, ChannelLogger}> $loggers */
+    private static function defaultLogger(array $loggers, ?string $default): ?ChannelLogger
     {
-        $this->processorInstances[$name] = $processor;
+        if ($default === null) {
+            return null;
+        }
 
-        return $this;
+        foreach ($loggers as [$name, $logger]) {
+            if ($name === $default) {
+                return $logger;
+            }
+        }
+
+        throw ConfigurationException::invalidDefinition('logging', '"default" must name one of the channels');
     }
 
-    /**
-     * Builds a ChannelConfig from an array definition.
-     *
-     * @param array{
-     *     level?: string,
-     *     handlers?: list<array{type: string, path?: string, formatter?: string}>,
-     *     processors?: list<string>,
-     *     sampler?: array{type: string, rate?: float},
-     * } $channelDefinition
-     */
-    public function buildChannelConfig(string $name, array $channelDefinition): ChannelConfig
+    /** @param array<array-key, mixed> $definition */
+    public function logger(string $name, array $definition): ChannelLogger
     {
-        $level = LogLevel::fromPsr3String($channelDefinition['level'] ?? 'debug');
-
-        $handlers = array_map(
-            fn (array $handlerDef): Handler => $this->buildHandler($handlerDef, $level),
-            $channelDefinition['handlers'] ?? [],
-        );
-
-        $processors = array_map(
-            fn (string $processorName): Processor => $this->resolveProcessor($processorName),
-            $channelDefinition['processors'] ?? [],
-        );
-
-        return new ChannelConfig(
-            name: $name,
-            minimumLevel: $level,
-            handlers: $handlers,
-            processors: $processors,
-        );
-    }
-
-    /**
-     * Builds a complete logger from an array channel definition.
-     */
-    public function buildLogger(string $name, array $channelDefinition): LoggerInterface
-    {
-        $config = $this->buildChannelConfig($name, $channelDefinition);
+        $config = $this->channel($name, $definition);
 
         return new ChannelLogger(
             channel: $config->name,
             handlers: $config->handlers,
             processors: $config->processors,
             minimumLevel: $config->minimumLevel,
-            sampler: $config->sampler,
+            onFailure: $this->onFailure,
         );
     }
 
-    // ── Handler Construction ──────────────────────────────────────────
-
-    /**
-     * @param array{type: string, path?: string, formatter?: string} $definition
-     */
-    private function buildHandler(array $definition, LogLevel $minimumLevel): Handler
+    /** @param array<array-key, mixed> $definition */
+    public function channel(string $name, array $definition): ChannelConfig
     {
-        $formatter = $this->buildFormatter($definition['formatter'] ?? 'json');
+        $level = LogLevel::fromPsr3String(self::text(definition: $definition, key: 'level', default: 'debug', channel: $name));
+        $handlers = [];
+        $processors = [];
 
-        $sink = match ($definition['type']) {
-            'stream' => new StreamSink($definition['path'] ?? 'php://stderr'),
-            'stdout' => new StdoutSink(),
-            'stderr' => new StdoutSink('php://stderr'),
-            default => throw ConfigurationException::missingHandler($definition['type']),
-        };
+        /** @var mixed $handler */
+        foreach (self::items(definition: $definition, key: 'handlers', channel: $name) as $handler) {
+            $handlers[] = $this->handler(definition: self::map($handler, $name), channel: $name, channelLevel: $level);
+        }
 
-        return new StreamHandler(
-            sink: $sink,
-            formatter: $formatter,
-            minimumLevel: $minimumLevel,
-        );
+        /** @var mixed $processor */
+        foreach (self::items(definition: $definition, key: 'processors', channel: $name) as $processor) {
+            $processors[] = $this->processor($processor, $name);
+        }
+
+        return new ChannelConfig(name: $name, minimumLevel: $level, handlers: $handlers, processors: $processors);
     }
 
-    private function buildFormatter(string $type): Formatter
+    /** @param array<array-key, mixed> $definition */
+    private function handler(array $definition, string $channel, LogLevel $channelLevel): Handler
+    {
+        $type = self::text(definition: $definition, key: 'type', default: '', channel: $channel);
+        $formatter = self::formatter(self::text(definition: $definition, key: 'formatter', default: 'json', channel: $channel), $channel);
+        $level = isset($definition['level']) ? LogLevel::fromPsr3String(self::text(definition: $definition, key: 'level', default: 'debug', channel: $channel)) : $channelLevel;
+
+        if ($type === 'rotating') {
+            return new RotatingFileHandler(
+                basePath: self::text(definition: $definition, key: 'path', default: '', channel: $channel),
+                formatter: $formatter,
+                minimumLevel: $level,
+                policy: new RotationPolicy(maxFiles: self::integer(definition: $definition, key: 'max_files', default: 30, channel: $channel)),
+            );
+        }
+
+        return new StreamHandler(sink: self::sink(type: $type, definition: $definition, channel: $channel), formatter: $formatter, minimumLevel: $level);
+    }
+
+    /** @param array<array-key, mixed> $definition */
+    private static function sink(string $type, array $definition, string $channel): Sink
     {
         return match ($type) {
-            'json', FormatterType::Json->name => new JsonFormatter(),
-            'line', FormatterType::Line->name => new LineFormatter(),
-            'logfmt', FormatterType::Logfmt->name => new LogfmtFormatter(),
-            default => new JsonFormatter(),
+            'stream' => new StreamSink(self::text(definition: $definition, key: 'path', default: 'php://stderr', channel: $channel)),
+            'stdout' => new StdoutSink(),
+            'stderr' => new StdoutSink(useStderr: true),
+            'socket' => new SocketSink(
+                host: self::text(definition: $definition, key: 'host', default: '', channel: $channel),
+                port: self::integer(definition: $definition, key: 'port', default: 0, channel: $channel),
+            ),
+            'null' => new NullSink(),
+            default => throw ConfigurationException::unknownHandlerType($channel, $type),
         };
     }
 
-    // ── Processor Resolution ──────────────────────────────────────────
-
-    private function resolveProcessor(string $name): Processor
+    private static function formatter(string $name, string $channel): Formatter
     {
-        if (isset($this->processorInstances[$name])) {
-            return $this->processorInstances[$name];
-        }
-
-        if (isset($this->processorRegistry[$name])) {
-            $instance = new ($this->processorRegistry[$name])();
-            $this->processorInstances[$name] = $instance;
-
-            return $instance;
-        }
-
-        // Attempt built-in processor resolution
-        $builtIn = $this->resolveBuiltInProcessor($name);
-        if (null !== $builtIn) {
-            $this->processorInstances[$name] = $builtIn;
-
-            return $builtIn;
-        }
-
-        throw new ConfigurationException("Unknown processor: '{$name}'");
+        return match ($name) {
+            'json' => new JsonFormatter(),
+            'line' => new LineFormatter(),
+            'logfmt' => new LogfmtFormatter(),
+            default => throw ConfigurationException::unknownFormatter($channel, $name),
+        };
     }
 
-    private function resolveBuiltInProcessor(string $name): ?Processor
+    private function processor(mixed $name, string $channel): Processor
     {
-        $classMap = [
-            'timestamp' => \KaririCode\Logging\Processor\TimestampProcessor::class,
-            'trace' => \KaririCode\Logging\Processor\TraceContextProcessor::class,
-            'memory' => \KaririCode\Logging\Processor\MemoryProcessor::class,
-            'host' => \KaririCode\Logging\Processor\HostProcessor::class,
-            'exception' => \KaririCode\Logging\Processor\ExceptionProcessor::class,
-        ];
-
-        if (isset($classMap[$name])) {
-            return new $classMap[$name]();
+        if (!is_string($name)) {
+            throw ConfigurationException::invalidDefinition($channel, 'each processor must be given by name');
         }
 
-        return null;
+        $processor = isset($this->processors[$name]) ? ($this->processors[$name])() : self::builtIn($name, $channel);
+
+        if (!$processor instanceof Processor) {
+            throw ConfigurationException::invalidDefinition($channel, 'the factory of a registered processor must return a Processor');
+        }
+
+        return $processor;
+    }
+
+    private static function builtIn(string $name, string $channel): Processor
+    {
+        return match ($name) {
+            'timestamp' => new TimestampProcessor(),
+            'trace' => new TraceContextProcessor(),
+            'memory' => new MemoryProcessor(),
+            'host' => new HostProcessor(),
+            'exception' => new ExceptionProcessor(),
+            'sanitize' => new SanitizationProcessor(),
+            default => throw ConfigurationException::unknownProcessor($channel, $name),
+        };
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function map(mixed $value, string $channel): array
+    {
+        if (!is_array($value)) {
+            throw ConfigurationException::invalidDefinition($channel, 'a channel and each of its handlers must be a map of settings');
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<array-key, mixed> $definition
+     *
+     * @return list<mixed>
+     */
+    private static function items(array $definition, string $key, string $channel): array
+    {
+        $value = $definition[$key] ?? [];
+
+        if (!is_array($value) || !array_is_list($value)) {
+            throw ConfigurationException::invalidDefinition($channel, "\"{$key}\" must be a list");
+        }
+
+        return $value;
+    }
+
+    /** @param array<array-key, mixed> $definition */
+    private static function text(array $definition, string $key, string $default, string $channel): string
+    {
+        $value = $definition[$key] ?? $default;
+
+        if (!is_string($value)) {
+            throw ConfigurationException::invalidDefinition($channel, "\"{$key}\" must be a string");
+        }
+
+        return $value;
+    }
+
+    /** @param array<array-key, mixed> $definition */
+    private static function integer(array $definition, string $key, int $default, string $channel): int
+    {
+        $value = $definition[$key] ?? $default;
+
+        if (!is_int($value)) {
+            throw ConfigurationException::invalidDefinition($channel, "\"{$key}\" must be an integer");
+        }
+
+        return $value;
     }
 }

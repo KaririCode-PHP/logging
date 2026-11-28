@@ -4,42 +4,42 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Core;
 
-use KaririCode\Logging\Contract\Handler;
+use Closure;
 use KaririCode\Logging\Contract\LoggerFactory as LoggerFactoryContract;
-use KaririCode\Logging\Contract\Processor;
-use KaririCode\Logging\Contract\Sampler;
-use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Exception\ConfigurationException;
+use KaririCode\Logging\Exception\DeliveryException;
+use KaririCode\Logging\Sampler\AlwaysSampler;
 use KaririCode\Logging\ValueObject\ChannelConfig;
+use KaririCode\Logging\ValueObject\LogEntry;
 use Psr\Log\LoggerInterface;
 
+// ── Core: LoggerFactory ──────────────────────────────────────────────
+// Builds channel loggers from ChannelConfig on first use.
+// ─────────────────────────────────────────────────────────────────────
+
 /**
- * Builds logger instances from ChannelConfig value objects.
+ * Builds the ChannelLogger of a channel from its ChannelConfig the first
+ * time it is asked for, and returns the same logger afterwards. A channel
+ * without a configuration uses the "default" configuration under its own
+ * name, so its entries still say where they came from; with no default
+ * either, it gets a NullLogger.
  *
- * ## Usage
+ * Preconditions: no two configurations share a name (ConfigurationException
+ * otherwise); create() validates the channel name as ChannelLogger does.
  *
- * ```php
- * $factory = new LoggerFactory([
- *     new ChannelConfig(
- *         name: 'http',
- *         minimumLevel: LogLevel::Info,
- *         handlers: [$streamHandler],
- *         processors: [new HostProcessor(), new TraceContextProcessor()],
- *     ),
- *     new ChannelConfig(
- *         name: 'security',
- *         minimumLevel: LogLevel::Warning,
- *         handlers: [$fileHandler],
- *         processors: [new SanitizationProcessor()],
- *     ),
- * ]);
+ * Thread-safety: caches loggers; one instance per process or worker.
  *
- * $httpLogger = $factory->create('http');
- * $securityLogger = $factory->create('security');
- * ```
+ * Side effects: none until a logger writes; `onFailure` goes to every
+ * logger it builds.
  *
- * @package KaririCode\Logging\Core
- * @author  Walmir Silva <walmir.silva@kariricode.org>
- * @since   4.0.0
+ * Example:
+ *
+ *     $factory = new LoggerFactory([new ChannelConfig(name: 'default', handlers: [$stdout])]);
+ *     $factory->create('payments')->info('Charged'); // channel "payments", default handlers
+ *
+ * References: ADR-001; PSR-3.
+ *
+ * @see https://www.php-fig.org/psr/psr-3/
  */
 final class LoggerFactory implements LoggerFactoryContract
 {
@@ -47,38 +47,50 @@ final class LoggerFactory implements LoggerFactoryContract
     private readonly array $configs;
 
     /** @var array<string, LoggerInterface> */
-    private array $cache = [];
+    private array $loggers = [];
 
-    /** @param list<ChannelConfig> $channelConfigs */
-    public function __construct(array $channelConfigs = [])
-    {
+    /**
+     * @param list<ChannelConfig>                                $channels
+     * @param (Closure(DeliveryException, ?LogEntry): void)|null $onFailure
+     */
+    public function __construct(
+        array $channels = [],
+        private readonly ?Closure $onFailure = null,
+    ) {
         $configs = [];
-        foreach ($channelConfigs as $config) {
+
+        foreach ($channels as $config) {
+            if (isset($configs[$config->name])) {
+                throw ConfigurationException::duplicateChannel($config->name);
+            }
+
             $configs[$config->name] = $config;
         }
+
         $this->configs = $configs;
     }
 
+    #[\Override]
     public function create(string $channel = 'default'): LoggerInterface
     {
-        if (isset($this->cache[$channel])) {
-            return $this->cache[$channel];
-        }
+        return $this->loggers[$channel] ??= $this->build($channel);
+    }
 
+    private function build(string $channel): LoggerInterface
+    {
         $config = $this->configs[$channel] ?? $this->configs['default'] ?? null;
 
-        if (null === $config) {
-            return $this->cache[$channel] = new NullLogger();
+        if ($config === null) {
+            return new NullLogger();
         }
 
-        $logger = new ChannelLogger(
-            channel: $config->name,
+        return new ChannelLogger(
+            channel: $channel,
             handlers: $config->handlers,
             processors: $config->processors,
             minimumLevel: $config->minimumLevel,
-            sampler: $config->sampler,
+            sampler: $config->sampler ?? new AlwaysSampler(),
+            onFailure: $this->onFailure,
         );
-
-        return $this->cache[$channel] = $logger;
     }
 }
