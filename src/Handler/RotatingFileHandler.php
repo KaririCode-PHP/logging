@@ -4,58 +4,118 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Handler;
 
-use KaririCode\Contract\ImmutableValue;
-use KaririCode\Contract\Logging\LogRotator;
-use KaririCode\Logging\Exception\LoggingException;
-use KaririCode\Logging\LogLevel;
+use KaririCode\Logging\Contract\Formatter;
+use KaririCode\Logging\Contract\Handler;
+use KaririCode\Logging\Contract\LogEntry;
+use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Formatter\JsonFormatter;
+use KaririCode\Logging\Sink\StreamSink;
 
-class RotatingFileHandler extends AbstractFileHandler
+/**
+ * Rotating file handler — date-based log file rotation.
+ *
+ * Creates daily log files with the format: `{basePath}-{Y-m-d}.log`.
+ * Automatically prunes old files beyond maxFiles retention.
+ *
+ * ## File Naming
+ *
+ * ```
+ * basePath = /var/log/app
+ * → /var/log/app-2026-02-28.log
+ * → /var/log/app-2026-02-27.log
+ * → /var/log/app-2026-02-26.log  (pruned if maxFiles = 3)
+ * ```
+ *
+ * ## Rotation Strategy
+ *
+ * Rotation occurs on the first write after midnight UTC. The handler
+ * closes the current sink and opens a new one with the new date suffix.
+ *
+ * @package KaririCode\Logging\Handler
+ * @author  Walmir Silva <walmir.silva@kariricode.org>
+ * @since   4.0.0
+ */
+final class RotatingFileHandler implements Handler
 {
-    private LogRotator $rotator;
+    private ?StreamSink $currentSink = null;
+    private string $currentDate = '';
 
     public function __construct(
-        string $filePath,
-        LogRotator $rotator,
-        LogLevel $minLevel = LogLevel::DEBUG
+        private readonly string $basePath,
+        private readonly Formatter $formatter = new JsonFormatter(),
+        private readonly LogLevel $minimumLevel = LogLevel::Debug,
+        private readonly int $maxFiles = 30,
+        private readonly string $dateFormat = 'Y-m-d',
+        private readonly \DateTimeZone $timezone = new \DateTimeZone('UTC'),
     ) {
-        parent::__construct($filePath, $minLevel);
-        $this->rotator = $rotator;
     }
 
-    /**
-     * @throws LoggingException
-     */
-    public function handle(ImmutableValue $record): void
+    public function handle(LogEntry $entry): bool
     {
-        if (!$this->isHandling($record)) {
+        if (!$this->isHandling($entry)) {
+            return false;
+        }
+
+        $this->rotateIfNeeded();
+
+        $formatted = $this->formatter->format($entry);
+
+        return $this->currentSink?->write($formatted) ?? false;
+    }
+
+    public function isHandling(LogEntry $entry): bool
+    {
+        return $entry->getLevel()->isAtLeast($this->minimumLevel);
+    }
+
+    public function close(): void
+    {
+        $this->currentSink?->close();
+        $this->currentSink = null;
+    }
+
+    // ── Rotation ──────────────────────────────────────────────────────
+
+    private function rotateIfNeeded(): void
+    {
+        $today = (new \DateTimeImmutable('now', $this->timezone))
+            ->format($this->dateFormat);
+
+        if ($today === $this->currentDate && null !== $this->currentSink) {
             return;
         }
 
-        try {
-            $this->rotateIfNecessary();
-            $this->writeToFile($record);
-        } catch (\Exception $e) {
-            throw new LoggingException('Error handling log record: ' . $e->getMessage(), 0, $e);
-        }
+        $this->currentSink?->close();
+
+        $this->currentDate = $today;
+        $filePath = $this->basePath . '-' . $today . '.log';
+
+        $this->currentSink = new StreamSink($filePath);
+
+        $this->pruneOldFiles();
     }
 
-    /**
-     * @throws \Exception
-     */
-    private function rotateIfNecessary(): void
+    private function pruneOldFiles(): void
     {
-        if ($this->rotator->shouldRotate($this->filePath)) {
-            $this->rotator->rotate($this->filePath);
-            $this->reopenFile();
+        if ($this->maxFiles <= 0) {
+            return;
         }
-    }
 
-    private function reopenFile(): void
-    {
-        if (is_resource($this->fileHandle)) {
-            fclose($this->fileHandle);
+        $directory = dirname($this->basePath);
+        $baseName = basename($this->basePath);
+        $pattern = $directory . '/' . $baseName . '-*.log';
+
+        $files = glob($pattern);
+        if (false === $files || count($files) <= $this->maxFiles) {
+            return;
         }
-        $this->fileHandle = null;
-        $this->openFile();
+
+        // Sort ascending by filename (date-based names sort chronologically)
+        sort($files);
+
+        $toDelete = array_slice($files, 0, count($files) - $this->maxFiles);
+        foreach ($toDelete as $file) {
+            @unlink($file);
+        }
     }
 }

@@ -4,146 +4,119 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Formatter;
 
-use KaririCode\Contract\ImmutableValue;
-use KaririCode\Logging\LogRecord;
+use KaririCode\Logging\Contract\Formatter;
+use KaririCode\Logging\Contract\LogEntry;
 
 /**
- * JSON formatter optimized for direct property access.
+ * Structured JSON log formatter — default for production environments.
+ *
+ * Outputs one JSON object per line (JSON Lines / NDJSON), compatible with
+ * ELK Stack, Grafana Loki, Datadog, AWS CloudWatch, and all modern log
+ * aggregators.
+ *
+ * ## Output Schema
+ *
+ * ```json
+ * {
+ *   "timestamp": "2026-02-28T12:34:56.789123+00:00",
+ *   "level": "info",
+ *   "level_code": 6,
+ *   "channel": "http",
+ *   "message": "Request completed",
+ *   "context": {"method": "POST", "status": 201},
+ *   "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+ *   "span_id": "00f067aa0ba902b7",
+ *   "extra": {"hostname": "web-01", "pid": 12345}
+ * }
+ * ```
+ *
+ * ## JSON Encoding
+ *
+ * Uses `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION`
+ * for compact, human-scannable output. Pretty-print mode available for development.
+ *
+ * @package KaririCode\Logging\Formatter
+ * @author  Walmir Silva <walmir.silva@kariricode.org>
+ * @since   4.0.0
  */
-final class JsonFormatter extends AbstractFormatter
+final class JsonFormatter implements Formatter
 {
-    private const JSON_OPTIONS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
+    private const int DEFAULT_JSON_FLAGS = JSON_UNESCAPED_SLASHES
+        | JSON_UNESCAPED_UNICODE
+        | JSON_PRESERVE_ZERO_FRACTION
+        | JSON_THROW_ON_ERROR;
 
-    /**
-     * @param string $dateFormat Date format pattern
-     * @param bool $includeContext Include context in output
-     * @param bool $includeExtra Include extra data in output
-     * @param bool $prettyPrint Pretty print JSON output
-     * @param bool $includeStacktraces Include stack traces for exceptions
-     */
+    private readonly int $jsonFlags;
+
     public function __construct(
-        string $dateFormat = 'Y-m-d H:i:s',
-        bool $includeContext = true,
-        bool $includeExtra = false,
-        public readonly bool $prettyPrint = false,
-        public readonly bool $includeStacktraces = false
+        private readonly ContextNormalizer $normalizer = new ContextNormalizer(),
+        private readonly bool $prettyPrint = false,
+        private readonly bool $includeTraceFields = true,
     ) {
-        parent::__construct($dateFormat, $includeContext, $includeExtra);
+        $this->jsonFlags = self::DEFAULT_JSON_FLAGS
+            | ($this->prettyPrint ? JSON_PRETTY_PRINT : 0);
     }
 
-    /**
-     * Format log record to JSON using direct property access.
-     */
-    public function format(ImmutableValue $record): string
+    public function format(LogEntry $entry): string
     {
-        if (!$record instanceof LogRecord) {
-            throw new \InvalidArgumentException('Record must be an instance of LogRecord');
+        $record = $this->buildRecord($entry);
+
+        try {
+            return json_encode($record, $this->jsonFlags) . "\n";
+        } catch (\JsonException $exception) {
+            // Fallback: encode with sanitized values
+            $record['context'] = ['__encoding_error' => $exception->getMessage()];
+            $record['extra'] = [];
+
+            return json_encode($record, $this->jsonFlags) . "\n";
+        }
+    }
+
+    /** @param list<LogEntry> $entries */
+    public function formatBatch(array $entries): string
+    {
+        $output = '';
+        foreach ($entries as $entry) {
+            $output .= $this->format($entry);
         }
 
-        // Direct property access - no toArray() needed
-        $data = [
-            'datetime' => $this->formatTimestamp($record->datetime),
-            'level' => $record->level->value,
-            'message' => $record->getMessageAsString(),
+        return $output;
+    }
+
+    // ── Record Assembly ───────────────────────────────────────────────
+
+    /** @return array<string, mixed> */
+    private function buildRecord(LogEntry $entry): array
+    {
+        $record = [
+            'timestamp' => $entry->getTimestamp()->format(\DateTimeInterface::RFC3339_EXTENDED),
+            'level' => $entry->getLevel()->toPsr3String(),
+            'level_code' => $entry->getLevel()->toSeverityCode(),
+            'channel' => $entry->getChannel(),
+            'message' => $entry->getMessage(),
         ];
 
-        // Conditionally add context and extra
-        if ($this->shouldIncludeContext($record->context)) {
-            $data['context'] = $this->processContext($record->context);
+        $context = $entry->getContext();
+        if ([] !== $context) {
+            $record['context'] = $this->normalizer->normalize($context);
         }
 
-        if ($this->shouldIncludeExtra($record->extra)) {
-            $data['extra'] = $record->extra;
-        }
-
-        return $this->encodeJson($data);
-    }
-
-    /**
-     * Format batch of records.
-     */
-    public function formatBatch(array $records): string
-    {
-        $formattedRecords = array_map(
-            fn ($record) => $this->prepareData($record),
-            $records
-        );
-
-        return $this->encodeJson($formattedRecords);
-    }
-
-    /**
-     * Prepare data from record using direct property access.
-     */
-    private function prepareData(ImmutableValue $record): array
-    {
-        if (!$record instanceof LogRecord) {
-            throw new \InvalidArgumentException('Record must be an instance of LogRecord');
-        }
-
-        return [
-            'datetime' => $this->formatTimestamp($record->datetime),
-            'level' => $record->level->value,
-            'message' => $record->getMessageAsString(),
-            'context' => $record->hasContext() ? $this->processContext($record->context) : null,
-            'extra' => $record->hasExtra() ? $record->extra : null,
-        ];
-    }
-
-    /**
-     * Process context to handle exceptions if needed.
-     */
-    private function processContext(array $context): array
-    {
-        if (!$this->includeStacktraces) {
-            return $context;
-        }
-
-        // Handle exceptions in context
-        foreach ($context as $key => $value) {
-            if ($value instanceof \Throwable) {
-                $context[$key] = $this->formatException($value);
+        if ($this->includeTraceFields) {
+            $trace = $entry->getTrace();
+            if (null !== $trace) {
+                $record['trace_id'] = $trace->traceId;
+                $record['span_id'] = $trace->spanId;
+                if (null !== $trace->parentSpanId) {
+                    $record['parent_span_id'] = $trace->parentSpanId;
+                }
             }
         }
 
-        return $context;
-    }
-
-    /**
-     * Format exception for JSON output.
-     */
-    private function formatException(\Throwable $exception): array
-    {
-        $formatted = [
-            'class' => get_class($exception),
-            'message' => $exception->getMessage(),
-            'code' => $exception->getCode(),
-            'file' => $exception->getFile(),
-            'line' => $exception->getLine(),
-        ];
-
-        if ($this->includeStacktraces) {
-            $formatted['trace'] = $exception->getTraceAsString();
+        $extra = $entry->getExtra();
+        if ([] !== $extra) {
+            $record['extra'] = $this->normalizer->normalize($extra);
         }
 
-        if ($exception->getPrevious()) {
-            $formatted['previous'] = $this->formatException($exception->getPrevious());
-        }
-
-        return $formatted;
-    }
-
-    /**
-     * Encode data to JSON with configured options.
-     */
-    private function encodeJson(mixed $data): string
-    {
-        $options = self::JSON_OPTIONS;
-
-        if ($this->prettyPrint) {
-            $options |= JSON_PRETTY_PRINT;
-        }
-
-        return json_encode($data, $options);
+        return $record;
     }
 }
