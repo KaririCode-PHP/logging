@@ -1,15 +1,18 @@
 # QD-V433-COMPLIANCE: kariricode/logging 4.0.0
 
-- **Status: PENDING** (automated gates measured locally; CI run pending)
+- **Status: PASS** (automated gates)
 - **Date:** 2026-11-28
 - **Component:** kariricode/logging 4.0.0; psr/log ^3.0 (3.0.2 locked); kariricode/contract ^2.11 (2.12.1 locked); kariricode/exception ^2.0.2 (2.0.2 locked)
 - **Standards:** KaririCode Spec V4.3.3 §29 (gates) and §32 (supply chain); ARFA 1.3 level 1 (Structural); OWASP ASVS 5.0 level 2; PSR-3
 - **Authors:** Walmir Silva <walmir.silva@kariricode.org>
 
-Every automated gate of §29.1 passes locally (§1). The status turns PASS
-when CI confirms the gates on PHP 8.4 and the suites on PHP 8.5 with the
-lowest dependencies, and FAIL if a gate fails. PASS covers the automated
-gates (G1, G4, G5, G6); G3 needs a second reviewer (§8). No score is
+Every automated gate of §29.1 passes, locally (§1) and in CI: run
+[46143193619](https://github.com/KaririCode-PHP/logging/actions/runs/46143193619)
+passed the gates on PHP 8.4.28 and the suites on PHP 8.5.13 with the lowest
+dependencies (psr/log 3.0.0, kariricode/contract 2.11.0,
+kariricode/exception 2.0.2), at `837c30b`. The status turns FAIL if a gate
+fails. PASS covers the automated gates (G1, G4, G5, G6); G3 needs a second
+reviewer (§8). No score is
 assigned (E-006). This is the first quality record of the 4.x line: the
 4.0 tarball measured itself with no gate, and the published 1.2.0 failed
 its CI (PHPStan 317, Psalm 176, 2 errors and 2 failures among 278 tests,
@@ -17,7 +20,9 @@ its CI (PHPStan 317, Psalm 176, 2 errors and 2 failures among 278 tests,
 
 ## 1. Gates (Spec V4.3.3 §29.1)
 
-Measured locally on 2026-11-28 (§2).
+Measured locally on 2026-11-28 (§2). CI reported the same tests (373,
+4,401 assertions) and the same mutants with one timeout fewer (1,170
+mutants: 1,126 killed, 4 timed out, 40 escaped; MSI 96.58 %).
 
 | Gate | Command | Budget | Measured | Result |
 |---|---|---|---|---|

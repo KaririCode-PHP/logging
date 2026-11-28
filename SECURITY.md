@@ -14,7 +14,7 @@ vulnerabilities. The fix timeline is agreed per report.
 
 | Version | Status |
 |---|---|
-| 4.0.0 | Supported once tagged; QD-V433 record in `docs/quality/QD-V433-COMPLIANCE.md` |
+| 4.0.0 | Supported once tagged; QD-V433 PASS (`docs/quality/QD-V433-COMPLIANCE.md`) |
 | 1.x | The published line; 4.0.0 replaces it, and it receives no fixes |
 
 ## Threat Model
