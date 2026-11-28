@@ -1,251 +1,243 @@
-# KaririCode Framework: Logging Component
+# KaririCode Logging
 
-[![en](https://img.shields.io/badge/lang-en-red.svg)](README.md)
-[![pt-br](https://img.shields.io/badge/lang-pt--br-green.svg)](README.pt-br.md)
+[![CI](https://github.com/KaririCode-PHP/logging/actions/workflows/ci.yml/badge.svg)](https://github.com/KaririCode-PHP/logging/actions/workflows/ci.yml)
+![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-777BB4)
+![PSR-3](https://img.shields.io/badge/PSR-3-blue)
+![ARFA 1.3 level 1](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)
+![License MIT](https://img.shields.io/badge/license-MIT-green)
 
-![PHP](https://img.shields.io/badge/PHP-777BB4?style=for-the-badge&logo=php&logoColor=white)
-![PHPUnit](https://img.shields.io/badge/PHPUnit-78E130?style=for-the-badge&logo=phpunit&logoColor=white)
+Structured logging behind PSR-3: each call becomes an immutable entry
+that goes through processors (trace context, host, memory, redaction,
+exceptions), an optional sampler and the handlers that want it, which
+format it as JSON, a line for people or logfmt and write it to files,
+sockets or standard output. Logging never fails the code that logs,
+and no field can forge a record. Part of the KaririCode Framework;
+Spec V4.3.3, ARFA 1.3 level 1.
 
-A robust, flexible, and PSR-3 compliant logging component for the KaririCode Framework, providing comprehensive logging capabilities for PHP applications.
+## 1. Features
 
-## Features
+- PSR-3 loggers per channel, a facade with named channels, a factory
+  and a registry; `psr/log-implementation` 3.0.
+- Processors: W3C trace context (with `traceparent` parsing), Unix
+  milliseconds, host and process, memory, structured exceptions, and
+  redaction of secrets and personal data by key name.
+- Handlers: stream, daily rotating file with safe pruning, level band
+  filter, buffer that writes the context of an error with it, fallback.
+- Sinks: files and stream wrappers under a lock, TCP, UDP and Unix
+  sockets, standard output or error; partial writes are completed.
+- Formatters: JSON Lines, a human line, logfmt — every field escaped so
+  a line break or a bidi control in a value cannot start a forged
+  record (CWE-117).
+- Samplers: per-level rates and an adaptive rate that follows volume;
+  errors and exceptions are always kept.
+- Bridges: channels from configuration (`ConfigProvider` of
+  kariricode/contract), a contract `Processor\Pipeline` over the
+  context, handler metrics for an observability system.
+- Coded exceptions (LOG 2900–2999); a failure callback for every entry
+  a handler loses.
 
-- PSR-3 compliant
-- Supports multiple log channels (file, Slack, Papertrail, Elasticsearch)
-- Log encryption
-- Asynchronous logging support
-- Query and performance logging
-- Flexible logging formatters
-- Supports log rotation and cleanup
-- Circuit breaker and retry logic for logging
-- Detailed context and structured logging
-
-## Installation
-
-To install the KaririCode Logging component, run the following command:
+## 2. Installation
 
 ```bash
 composer require kariricode/logging
 ```
 
-## Basic Usage
+PHP 8.4 or later with ext-mbstring. Runtime dependencies: `psr/log`,
+`kariricode/contract` (interfaces only) and `kariricode/exception`.
 
-### Step 1: Environment Configuration
-
-The **KaririCode Logging Component** relies on several environment variables to configure logging channels, log levels, external services, and other parameters. These variables are defined in a `.env` file, and the project comes with a default `.env.example` that should be copied to `.env` for initial setup.
-
-To copy and create your `.env` file, run the following command:
-
-```bash
-cp -n .env.example .env
-```
-
-This command will create a `.env` file if it doesn't already exist. Afterward, you can modify the values according to your requirements. Below are some key variables and their descriptions:
-
-```ini
-# Application environment (e.g., production, develop)
-KARIRICODE_APP=develop
-
-# Default log channel (e.g., file, stderr, slack)
-LOG_CHANNEL=file
-
-# Log level (e.g., debug, info, warning, error)
-LOG_LEVEL=debug
-
-# Encryption key for log data (ensure this is kept secure)
-LOG_ENCRYPTION_KEY=83302e6472acda6a8aeadf78409ceda3959994991393cdafbe23d2a46a148ba4
-
-# Slack configuration for sending critical logs
-SLACK_BOT_TOKEN=xoxb-your-bot-token-here
-SLACK_CHANNEL=#your-channel-name
-
-# Papertrail logging service configuration
-PAPERTRAIL_URL=logs.papertrailapp.com
-PAPERTRAIL_PORT=12345
-
-# Formatter for logs written to stderr
-LOG_STDERR_FORMATTER=json
-
-# Elasticsearch index for storing logs
-ELASTIC_LOG_INDEX=logging-logs
-
-# Enable or disable asynchronous logging
-ASYNC_LOG_ENABLED=true
-
-# Enable or disable query logging, and configure thresholds
-QUERY_LOG_ENABLED=true
-QUERY_LOG_CHANNEL=file
-QUERY_LOG_THRESHOLD=100
-
-# Enable or disable performance logging, and configure thresholds
-PERFORMANCE_LOG_ENABLED=true
-PERFORMANCE_LOG_CHANNEL=file
-PERFORMANCE_LOG_THRESHOLD=1000
-
-# Enable or disable error logging
-ERROR_LOG_ENABLED=true
-ERROR_LOG_CHANNEL=file
-
-# Log cleanup configuration (automatic removal of logs older than the specified number of days)
-LOG_CLEANER_ENABLED=true
-LOG_CLEANER_KEEP_DAYS=30
-
-# Circuit breaker configuration for managing log retries
-CIRCUIT_BREAKER_FAILURE_THRESHOLD=3
-CIRCUIT_BREAKER_RESET_TIMEOUT=60
-
-# Retry configuration for log failures
-RETRY_MAX_ATTEMPTS=3
-RETRY_DELAY=1000
-RETRY_MULTIPLIER=2
-RETRY_JITTER=100
-```
-
-Each of these variables can be adjusted according to your specific needs:
-
-- **Log Channels:** You can choose between different logging channels such as `file`, `slack`, or `stderr`. For example, `LOG_CHANNEL=slack` will send critical logs to a Slack channel.
-- **Log Levels:** This defines the minimum severity level for logs to be recorded (e.g., `debug`, `info`, `warning`, `error`, `critical`).
-- **External Services:** If you want to send logs to external services like Slack or Papertrail, ensure you correctly set `SLACK_BOT_TOKEN`, `PAPERTRAIL_URL`, and `PAPERTRAIL_PORT`.
-
-### Step 2: Loading Environment Variables and Configurations
-
-After configuring your `.env` file, you need to load the environment variables in your application and specify the path to the logging configuration file. This is done in the initialization of the application.
-
-Here’s how to set it up in your `application.php` file:
+## 3. Quick Start
 
 ```php
-<?php
+use KaririCode\Logging\Core\ChannelLogger;
+use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Formatter\JsonFormatter;
+use KaririCode\Logging\Handler\StreamHandler;
+use KaririCode\Logging\Processor\{ExceptionProcessor, SanitizationProcessor, TraceContextProcessor};
+use KaririCode\Logging\Sink\StdoutSink;
 
-require_once __DIR__ . '/../vendor/autoload.php';
-
-use KaririCode\Logging\LoggerConfiguration;
-use KaririCode\Logging\LoggerFactory;
-use KaririCode\Logging\LoggerRegistry;
-use KaririCode\Logging\Service\LoggerServiceProvider;
-use KaririCode\Logging\Util\Config;
-
-// Load environment variables from the .env file
-Config::loadEnv();
-
-// Specify the path to the logging configuration file
-$configPath = __DIR__ . '/../config/logging.php';
-
-// Initialize the logger configuration
-$loggerConfig = new LoggerConfiguration();
-$loggerConfig->load($configPath);
-
-// Create the logger factory and registry
-$loggerFactory = new LoggerFactory($loggerConfig);
-$loggerRegistry = new LoggerRegistry();
-
-// Register the loggers using the service provider
-$serviceProvider = new LoggerServiceProvider(
-    $loggerConfig,
-    $loggerFactory,
-    $loggerRegistry
+$logger = new ChannelLogger(
+    channel: 'payments',
+    handlers: [new StreamHandler(sink: new StdoutSink(), formatter: new JsonFormatter())],
+    processors: [new TraceContextProcessor(), new SanitizationProcessor(), new ExceptionProcessor()],
+    minimumLevel: LogLevel::Info,
 );
-$serviceProvider->register();
+
+$logger->info('Charged {amount}', ['amount' => '10.00', 'card_number' => '4111 1111 1111 1111']);
+// {"timestamp":"2026-11-28T13:14:15.123+00:00","level":"info","level_code":6,"channel":"payments",
+//  "message":"Charged {amount}","context":{"amount":"10.00","card_number":"***"},"trace_id":"…","span_id":"…"}
 ```
 
-### Step 3: Logging Example
+`$logger` is a `Psr\Log\LoggerInterface`: pass it to anything that logs
+through PSR-3.
 
-Once the environment variables and the configuration are loaded, you can start using the loggers. Here's an example of logging messages at different levels:
+## 4. Channels
+
+| Type | Role |
+|---|---|
+| `ChannelLogger` | the PSR-3 logger of one channel: minimum level, processors, sampler, handlers, failure callback |
+| `Logger` | a default channel plus `channel('audit')` from a registry; an unknown name returns the default |
+| `ChannelRegistry` | loggers by name, with an optional default |
+| `LoggerFactory` | builds a channel from its `ChannelConfig` on first use; a channel without one uses the "default" configuration under its own name |
+| `NullLogger` | discards everything |
+
+Channel names are 1 to 64 letters, digits, ".", "_" or "-", starting
+with a letter or digit, so they cannot break the records they appear in.
+Levels are the eight PSR-3 names in any case, `LogLevel` cases or
+Stringable names; anything else throws `InvalidLevelException`, the
+`Psr\Log\InvalidArgumentException` PSR-3 asks for. That is the only
+exception a log call throws:
 
 ```php
-$defaultLogger = $loggerRegistry->getLogger('console');
-
-// Log messages with different severity levels
-$defaultLogger->debug('User email is john.doe@example.com');
-$defaultLogger->info('User IP is 192.168.1.1');
-$defaultLogger->notice('User credit card number is 1234-5678-1234-5678', ['context' => 'credit card']);
-$defaultLogger->warning('User phone number is (11) 91234-7890', ['context' => 'phone']);
-$defaultLogger->error('An error occurred with email john.doe@example.com', ['context' => 'error']);
-$defaultLogger->critical('Critical issue with IP 192.168.1.1', ['context' => 'critical']);
-$defaultLogger->alert('Alert regarding credit card 1234-5678-1234-5678', ['context' => 'alert']);
-$defaultLogger->emergency('Emergency with phone number 123-456-7890', ['context' => 'emergency']);
+$logger = new ChannelLogger(
+    channel: 'app',
+    handlers: [$fileHandler],
+    onFailure: static function (DeliveryException $failure, ?LogEntry $entry): void {
+        $lost->inc(); // [LOG_2940] Handler … did not write the entry.
+    },
+);
 ```
 
-### Step 4: Using Specialized Loggers
+A processor that throws is skipped, a sampler that throws keeps the
+entry, a handler that throws or does not write loses the entry for that
+handler only — and each case reaches `onFailure`, if given.
 
-The KaririCode Logging Component also supports specialized loggers, such as for asynchronous logging, query logging, and performance logging. Here’s how you can use these loggers:
+## 5. Processors
+
+| Processor | Adds or changes |
+|---|---|
+| `TraceContextProcessor` | `trace_id`, `span_id`, `parent_span_id` from a provider (`TraceContext::fromTraceparent()` reads a W3C header), or a generated trace |
+| `TimestampProcessor` | `extra.timestamp_unix_ms`, from the entry's own time |
+| `HostProcessor` | host name, process ID, PHP version, SAPI |
+| `MemoryProcessor` | current and peak memory, in bytes or readable |
+| `ExceptionProcessor` | the PSR-3 `exception` key as class, message, code, file, line, frames and causes |
+| `SanitizationProcessor` | `***` in place of values whose key ends with a sensitive name: password, secret, token, api key, authorization, cookie, session id, private key, credentials, card number, CVV, SSN, CPF, CNPJ; plus your own |
+
+Objects in a context are written with their public properties; mark the
+ones that must never be logged:
 
 ```php
-// Asynchronous logger
-$asyncLogger = $loggerRegistry->getLogger('async');
-if ($asyncLogger) {
-    for ($i = 0; $i < 3; ++$i) {
-        $asyncLogger->info("Async log message {$i}", ['context' => "batch {$i}"]);
-    }
+final class Customer
+{
+    public function __construct(public string $name, #[SensitiveField] public string $taxId) {}
 }
-
-// Query logger for database queries
-$queryLogger = $loggerRegistry->getLogger('query');
-$queryLogger->info('Executing query', ['query' => 'SELECT * FROM users', 'bindings' => []]);
-
-// Performance logger to track execution time
-$performanceLogger = $loggerRegistry->getLogger('performance');
-$performanceLogger->debug('Performance log', ['execution_time' => 1000]);
-
-// Error logger for handling critical errors
-$errorLogger = $loggerRegistry->getLogger('error');
-$errorLogger->error('A critical error occurred', ['context' => 'Error details']);
 ```
 
-### Step 5: Sending Critical Logs to Slack
+## 6. Handlers and Sinks
 
-If you've configured Slack as a logging channel in the `.env` file, you can send critical logs directly to a specified Slack channel:
+| Handler | Behaviour |
+|---|---|
+| `StreamHandler` | formats entries at or above its level and writes them to a sink |
+| `RotatingFileHandler` | `<base>-<date>.log`, a new file per day (`RotationPolicy`), keeps `maxFiles` and deletes only files it wrote |
+| `FilterHandler` | passes a band of levels |
+| `BufferedHandler` | writes in batches, at once on an error (with the entries before it), on close and on destruction |
+| `FallbackHandler` | a second destination when the first loses the entry |
+| `NullHandler` | accepts and discards |
+
+| Sink | Writes to |
+|---|---|
+| `StreamSink` | a file (directory created, exclusive lock while writing) or any writable stream wrapper |
+| `SocketSink` | a collector over TCP, UDP or a Unix socket, reconnecting after a failure |
+| `StdoutSink` | standard output, or standard error with `useStderr` |
+| `NullSink` | nowhere |
+
+Sinks complete partial writes and report failure with `false`, never an
+exception, so a full disk or a dropped connection reaches `onFailure`
+instead of the caller.
+
+## 7. Formatters
+
+| Formatter | Output |
+|---|---|
+| `JsonFormatter` | one JSON object per line; invalid UTF-8 becomes U+FFFD, and a value JSON cannot encode becomes a marker instead of losing the entry |
+| `LineFormatter` | `[time] channel.LEVEL: message {context} {extra} [trace:id]`; `interpolate` fills PSR-3 placeholders |
+| `LogfmtFormatter` | `ts=… level=info channel=app msg="…" user.id=7`; a context key never replaces a record field |
+
+Control characters, line and paragraph separators and bidi controls are
+written as escapes in every format, so `"paid\n[2026-11-28] app.INFO:
+refund"` stays inside one record.
+
+## 8. Sampling and Configuration
+
+`RateSampler(['debug' => 0.01, 'info' => 0.1])` keeps a share per level;
+`AdaptiveSampler(targetPerSecond: 500)` lowers the share of routine
+entries when a window exceeds the target. Both keep every error and
+every entry with an exception.
+
+Channels can come from configuration, the "logging" namespace that
+`LoggingConfigProvider` declares to kariricode/configurator:
 
 ```php
-$slackLogger = $loggerRegistry->getLogger('slack');
-$slackLogger->critical('This is a critical message sent to Slack', ['context' => 'slack']);
+$registry = (new ConfiguratorBridge())
+    ->withProcessor('request', static fn (): Processor => new RequestIdProcessor($requestId))
+    ->registry([
+        'default' => 'app',
+        'channels' => [
+            'app' => [
+                'level' => 'info',
+                'handlers' => [
+                    ['type' => 'stderr', 'formatter' => 'json'],
+                    ['type' => 'rotating', 'path' => '/var/log/app/app', 'max_files' => 14, 'level' => 'warning'],
+                ],
+                'processors' => ['trace', 'sanitize', 'request'],
+            ],
+        ],
+    ]);
 ```
 
-Make sure you’ve set your `SLACK_BOT_TOKEN` and `SLACK_CHANNEL` in the `.env` file for this to work properly.
+Handler types: stream, rotating, stdout, stderr, socket, null;
+formatters: json, line, logfmt; processors by name — configuration never
+names classes to instantiate.
 
-## Development
+## 9. Errors
 
-This package keeps no QA tools in `require-dev`. [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs PHPUnit, PHPStan, Psalm, PHP-CS-Fixer and Rector into `.kcode/` (git-ignored) the first time a command needs them.
+Every exception implements `LoggingException` and carries a `LogCode`;
+messages start with `[LOG_<code>]`.
 
-Install `kcode` once (PHP 8.4+):
+| Class | Family | Codes |
+|---|---|---|
+| `InvalidLevelException` | Validation (`Psr\Log\InvalidArgumentException`) | 2901 unknown level, 2902 unknown severity, 2903 unsupported level type |
+| `ConfigurationException` | Configuration | 2910 unknown channel, 2911 invalid channel name, 2912 duplicate channel, 2920 unknown handler type, 2921 unknown formatter, 2922 unknown processor, 2923 invalid definition, 2990 invalid setting |
+| `InvalidTraceContextException` | Validation | 2930 invalid trace ID, 2931 invalid span ID |
+| `DeliveryException` | Runtime, never thrown at the caller | 2940 entry not written, 2941 handler failed, 2942 processor failed, 2943 sampler failed |
 
-```bash
-wget https://github.com/KaririCode-PHP/devkit/releases/latest/download/kcode.phar
-chmod +x kcode.phar
-sudo mv kcode.phar /usr/local/bin/kcode
+## 10. Security
+
+No value can end a record or forge the next one in any format; secrets
+are redacted by key name and by `#[SensitiveField]`; channel names are
+validated; file rotation deletes only the files it wrote; failure
+messages name classes, not the data that failed. See
+[SECURITY.md](SECURITY.md) for the threat model.
+
+## 11. Upgrading from 1.x
+
+4.0 replaces the 1.x line: different classes, no runtime dependency on
+composer/composer, no Slack, cURL or encryption code. See
+[UPGRADE.md](UPGRADE.md).
+
+## 12. Architecture
+
+```
+ChannelLogger::log(level, message, context)
+  ├── LogEntry::now()                 immutable from here on
+  ├── processors, in order            trace, host, redaction, exception…
+  ├── sampler                         rate, adaptive, always
+  └── each handler that wants it      → formatter → sink
+        failures → onFailure(DeliveryException, entry)
 ```
 
-From the repository root:
+ADRs in [docs/adr](docs/adr), the component specification in
+[docs/spec/SPEC-001-logging.md](docs/spec/SPEC-001-logging.md).
 
-```bash
-composer install          # runtime dependencies only
-kcode init                # generate .kcode/ and install the toolchain (first run)
-kcode test                # PHPUnit (--coverage, --suite=Unit, any PHPUnit option)
-kcode analyse             # PHPStan, then Psalm
-kcode cs:fix              # apply the code style (--check reports only)
-kcode quality             # the CI gate: cs-fixer, PHPStan, Psalm, PHPUnit
-kcode quality --docker    # the same gate inside the kcode PHP container
-```
+## 13. Quality
 
-Project overrides go in `devkit.php` (`kcode init --config` writes a template); run `kcode init` after editing it. `kcode clean --all` removes `.kcode/`.
+The gates of KaririCode Specification V4.3.3 §29.1 run through
+KaririCode Devkit (`composer check`, `composer security`): PHPStan level
+max, Psalm level 1, PER-CS 3.0, the complexity budgets, three suites
+(unit, integration with real files, sockets and processes, conformance)
+and mutation testing. The measured results are in
+[docs/quality/QD-V433-COMPLIANCE.md](docs/quality/QD-V433-COMPLIANCE.md);
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run them.
 
-## License
+## 14. License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Support and Community
-
-- **Documentation**: [https://kariricode.org](https://kariricode.org)
-- **Issue Tracker**: [GitHub Issues](https://github.com/KaririCode-Framework/kariricode-contract/issues)
-- **Community**: [KaririCode Club Community](https://kariricode.club)
-- **Professional Support**: For enterprise-level support, contact us at support@kariricode.org
-
-## Acknowledgments
-
-- The KaririCode Framework team and contributors.
-- The PHP community for their continuous support and inspiration.
-
----
-
-Built with ❤️ by the KaririCode team. Empowering developers to build more robust and flexible PHP applications.
-
-Maintained by Walmir Silva - [walmir.silva@kariricode.org](mailto:walmir.silva@kariricode.org)
+MIT © Walmir Silva. See [LICENSE](LICENSE).

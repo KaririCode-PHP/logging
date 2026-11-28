@@ -1,0 +1,169 @@
+# Changelog
+
+All notable changes to this package are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
+follows [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [4.0.0] — 2026-11-28
+
+4.0.0 replaces the 1.x line. The 4.x code was developed outside this
+repository; its 4.0 delivery was reviewed and brought to KaririCode
+Specification V4.3.3 before its first release. [UPGRADE.md](UPGRADE.md)
+maps 1.x to 4.0.
+
+### Spec V4.3.3 conformance (2026-11-28)
+
+Changes over the 4.0 tarball.
+
+**Breaking**
+
+- `Contract\LogEntry` is gone: contracts take the `ValueObject\LogEntry`
+  value, whose getters (`getLevel()`, `getMessage()`…) gave way to its
+  public readonly properties (§18). Its constructor takes `timestamp`
+  after `channel`; `LogEntry::now()` stamps the current time in UTC.
+- Exceptions carry codes from LOG 2900–2999 on the families of
+  kariricode/contract (ADR-004): `LoggingException` is now the marker
+  interface; `InvalidLevelException` (Validation, a
+  `Psr\Log\InvalidArgumentException`), `ConfigurationException`
+  (Configuration), `InvalidTraceContextException` (Validation) and
+  `DeliveryException` (Runtime). `FormatterException`,
+  `HandlerException` and `SinkException`, which nothing threw, are gone.
+- An unknown level throws `InvalidLevelException`, as PSR-3 asks, instead
+  of `\ValueError`; a level of another type no longer becomes Debug.
+- `TraceContext` rejects IDs W3C Trace Context does not allow;
+  `toArray()` is gone (§18).
+- `RateSampler` takes rates by level name (`['debug' => 0.1]`): the
+  tarball's array keyed by `LogLevel` cases cannot exist in PHP. Rates
+  outside 0.0–1.0 are rejected instead of clamped.
+- `AdaptiveSampler` keeps the share the previous window allows (below);
+  its constructor takes a `clock`, and `getCurrentRate()` and
+  `getWindowEntryCount()` became `currentRate()`.
+- `BufferedHandler` lost `flushOnOverflow`, which nothing read;
+  `getBufferCount()` became `count()` (Countable) and `flush()` returns
+  whether every entry was written.
+- `StreamHandler` lost `bubble` and `isBubbling()`, which nothing read;
+  `LineFormatter` lost `allowInlineLineBreaks`, since a line break in a
+  value is how records are forged (ADR-005).
+- `RotatingFileHandler` takes a `RotationPolicy` (`maxFiles`,
+  `dateFormat`, `timezone`, `clock`) instead of three parameters.
+- `StreamSink::getErrorCount()` became `failures()`; the mode must be a
+  writing mode.
+- `Logger::create()` is gone (six parameters, §13): build
+  `new Logger(new ChannelLogger(...), $registry)`.
+- `ConfiguratorBridge` builds from the "logging" namespace with
+  `registry()`, `logger()` and `channel()`; processors are registered as
+  factories with `withProcessor()` instead of class names, so
+  configuration never names a class to instantiate (ADR-007).
+- `ProcessorPipelineBridge` runs a `Processor\Pipeline` (or a single
+  `Processor\Processor`) of kariricode/contract over the context;
+  chaining the package's own processors is what a channel does.
+- `ObservabilityBridge::snapshot()` returns `HandlerMetrics` instead of
+  an array.
+- `AsyncBridge` is gone: it buffered without any asynchrony, as
+  `BufferedHandler` does. `Attribute\Logged`, which nothing read, and the
+  unused `Enum\FormatterType` and `Enum\SinkType` are gone.
+  `SensitiveField` keeps `replacement` and applies to properties.
+
+**Added**
+
+- `ChannelLogger` and `LoggerFactory` take an `onFailure` callback that
+  receives a `DeliveryException` for each entry a handler did not write
+  and each handler, processor or sampler that threw (ADR-002).
+- `TraceContext::fromTraceparent()` starts a span under a W3C
+  `traceparent` header.
+- `ContextNormalizer` replaces properties marked `#[SensitiveField]`
+  with their marker (ADR-006).
+- `LogEntry::now()`, `withReplacedContext()`, `withReplacedExtra()`;
+  `RotationPolicy`, `HandlerMetrics`, `LoggingConfigProvider` (the
+  contract's `ConfigProvider`); `MemoryProcessor::readable()`.
+- `composer.json` provides `psr/log-implementation` 3.0.0.
+- A conformance suite (27 tests) and an integration suite that writes to
+  files, sockets and child processes.
+
+**Changed**
+
+- Requires kariricode/contract ^2.11 (the tarball asked for ^4.0, which
+  does not exist), kariricode/exception ^2.0.2, psr/log ^3.0 (imported
+  but not required) and ext-mbstring.
+- `ChannelLogger` validates its channel name: 1 to 64 letters, digits,
+  ".", "_" or "-", starting with a letter or digit.
+- `LoggerFactory` builds a channel without configuration from the
+  "default" configuration under its own name, and rejects a channel
+  configured twice.
+- `SanitizationProcessor` compares keys without case and separators and
+  matches by ending ("user_password", "X-Api-Key", "client_secret");
+  short names (auth, pin, rg) match whole keys; nesting deeper than 32 is
+  replaced whole.
+- `TimestampProcessor` reads the entry's time, not the clock.
+- `ContextNormalizer::normalize()` takes one argument; objects are
+  written with their public properties; a cycle is detected per path.
+- `FilterHandler` asks its inner handler and rejects an empty band;
+  `FallbackHandler` also falls back when the primary throws or does not
+  want the entry.
+
+**Fixed**
+
+- `RateSampler` threw a TypeError for any configured rate.
+- `ConfiguratorBridge` passed a string to `StdoutSink`'s boolean
+  parameter, so every stderr handler threw a TypeError, and instantiated
+  any class a configuration named.
+- `LineFormatter` escaped only CR and LF in the message, so other
+  controls, bidi characters or the channel could forge or disguise lines;
+  `LogfmtFormatter` let a line break inside a quoted value end the record
+  and let a context key `level` or `msg` replace the record's own field
+  (CWE-117).
+- `RotatingFileHandler` pruned with a glob of the base path, so `[`, `*`
+  or `?` in it matched other files, and a date format that does not sort
+  by name deleted the newest files; it kept one file more than
+  `maxFiles`.
+- `JsonFormatter` threw on invalid UTF-8 in a message, losing the entry.
+- Sinks took a partial write for a complete one; `SocketSink` cut
+  sub-second timeouts to zero, which means no timeout.
+- `StdoutSink` used STDOUT and STDERR, which exist only in the CLI.
+- `ChannelLogger` let a sampler's exception reach the caller.
+- `AdaptiveSampler` computed the rate from the window in progress, so
+  the first entries of each window were dropped.
+- `ContextNormalizer` took an object seen twice for a cycle.
+- `ObservabilityBridge` returned an integer failure rate for zero
+  entries and skipped its counters when the handler threw.
+- `TimestampProcessor` computed milliseconds through a float.
+
+### Review of the 4.0 tarball (2026-11-28)
+
+Measured with the configurations of this release: 215 tests with 7
+errors and 2 failures, PHPStan 128 findings (22 in `src`), Psalm 151
+errors, 30 of 87 files off PER-CS 3.0 and 5 breaches of §13
+(`LogEntry::__construct()` with 7 parameters, `ContextNormalizer::normalize()`
+at cyclomatic 14, `ChannelLogger::__construct()` with 5,
+`Logger::create()` with 6, `RotatingFileHandler::__construct()` with 6).
+The tarball had no README, changelog, decision records or license; its
+`docs` directory was empty, and directories named after an unexpanded
+`mkdir -p {src/{…}}` sat next to the code.
+
+### 4.0 (tarball)
+
+Structured-first rewrite: an immutable log entry, channel loggers with
+processors, samplers and handlers, stream, socket and standard-output
+sinks, JSON, line and logfmt formatters, trace correlation, adaptive
+sampling and redaction of sensitive fields, behind PSR-3.
+
+## [1.2.0] — 2025-08-12
+
+- `SilentLogger` for code that may run without a logger; the
+  introspection processor and its tests reworked.
+
+## [1.1.1] — 2025-08-11
+
+- Dependencies updated.
+
+## [1.1.0] — 2024-09-28
+
+- Conditional logic of the logger moved into named methods.
+
+## [1.0.0] — 2024-09-23
+
+- First release: a PSR-3 logger with file, console, Slack and syslog
+  handlers, formatters, processors, anonymizers, async and contextual
+  decorators, and a configuration generator.
