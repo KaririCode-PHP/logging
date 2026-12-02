@@ -9,7 +9,7 @@ when `composer check` passes.
 - PHP 8.4+ with ext-mbstring and Composer 2; `proc_open` and a free local
   port for the tests that run child processes and a socket collector
 - [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`)
-  1.2.2, checked against its published SHA-256; pcov or Xdebug for mutation
+  1.3.1, checked against its published SHA-256; pcov or Xdebug for mutation
   testing
 
 ```bash

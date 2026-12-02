@@ -61,7 +61,7 @@ with a test:
 | Failure messages carry no entry data | `ExceptionTest::testDeliveryFailuresAreRuntimeAndKeepWhatWasThrown` |
 | Rotation deletes only its own files | `RotatingFileHandlerTest::testDeletesOnlyFilesItWrites` |
 | Configuration never names classes | `ConfiguratorBridgeTest::testUnknownNamesAreReported`, `testAFactoryMustReturnAProcessor` |
-| No secrets committed | `tools/secret-scan.php` and its self-test |
+| No secrets committed | `kcode secret:scan` and its self-test |
 
 ## Supply Chain
 

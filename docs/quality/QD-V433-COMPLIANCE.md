@@ -18,6 +18,12 @@ assigned (E-006). This is the first quality record of the 4.x line: the
 its CI (PHPStan 317, Psalm 176, 2 errors and 2 failures among 278 tests,
 11 advisories).
 
+Toolchain amended 2026-12-02: the complexity check, the secret scan and
+the SBOM run from KaririCode Devkit 1.3.1 (`kcode complexity`,
+`kcode secret:scan` with its self-test, `kcode sbom`), and CI pins kcode
+1.3.1 by version and SHA-256. The copies in `tools/` are gone; the tool
+versions pinned in `devkit.php` do not change.
+
 ## 1. Gates (Spec V4.3.3 §29.1)
 
 Measured locally on 2026-11-28 (§2). CI reported the same tests (373,
@@ -121,7 +127,7 @@ quote channel names, types and levels, and never repeat entry data.
 | Rotation deletes only its own files | `RotatingFileHandlerTest::testDeletesOnlyFilesItWrites`, `testTheOldestFilesGoFirstWhatEverTheirNamesSortLike` |
 | Configuration never names a class to instantiate | `ConfiguratorBridgeTest::testUnknownNamesAreReported`, `testAFactoryMustReturnAProcessor` |
 | Writes are complete or reported; files are locked while written | `StreamSinkTest::testStreamWriterCompletesPartialWrites`, `testAWriteWaitsForAnotherProcessHoldingTheLock` |
-| No secrets committed | `tools/secret-scan.php` and its self-test |
+| No secrets committed | `kcode secret:scan` and its self-test |
 
 SECURITY.md keeps the threat model, the residual risks and the
 supply-chain controls.
