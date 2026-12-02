@@ -30,7 +30,7 @@ the configs a component commits (`'root_configs' => true`).
 
 - KaririCode Devkit 1.2.2 (`kcode init`, `kcode test`, `kcode run`).
 - kariricode/service-client ADR-005 and kariricode/configurator ADR-009:
-  the same move, with the shared `kcode complexity`, `kcode sbom`
+  the same move, with the shared `tools/complexity.php`, `tools/sbom.php`
   and secret scan.
 
 ## Decision
