@@ -2,7 +2,7 @@
 
 - **Status: PASS** (automated gates)
 - **Date:** 2026-11-28
-- **Component:** kariricode/logging 4.0.0; psr/log ^3.0 (3.0.2 locked); kariricode/contract ^2.11 (2.12.1 locked); kariricode/exception ^2.0.2 (2.0.2 locked)
+- **Component:** kariricode/logging 4.0.0; psr/log ^3.0 (3.0.2 locked); kariricode/contract ^2.11 (2.12.1 locked); kariricode/exception ^2.0.3 (2.0.3 locked)
 - **Standards:** KaririCode Spec V4.3.3 §29 (gates) and §32 (supply chain); ARFA 1.3 level 1 (Structural); OWASP ASVS 5.0 level 2; PSR-3
 - **Authors:** Walmir Silva <walmir.silva@kariricode.org>
 
@@ -60,7 +60,7 @@ output and error and is therefore exercised in child processes
 | Lock | `composer.lock` resolved from Packagist with a clean Composer home; no path repository |
 | `extra.kariricode` (gate G4, errata E-044) | `arfa` 1.3 level 1, `asvs` 5.0 level 2, `spec` 4.3.3, `error-code-range` LOG 2900–2999 |
 | `provide` | `psr/log-implementation` 3.0.0 |
-| Error codes | `LogCode`, 17 codes in 2901–2990, prefix LOG; kariricode/exception's main records the claim, the installed 2.0.2 does not list the block yet (§8) |
+| Error codes | `LogCode`, 17 codes in 2901–2990, prefix LOG; the installed kariricode/exception 2.0.3, the lowest version allowed, lists the block as claimed, with its codes (§8) |
 
 ## 3. Conformance Rules (§29.2)
 
@@ -186,6 +186,6 @@ escaped mutants, by kind:
 | # | Item | Closes when |
 |---|---|---|
 | 1 | G3: independent review for P0 findings | a second reviewer signs off |
-| 2 | CODE-BLOCKS.md on kariricode/exception's main records LOG 2900–2999 as claimed; the installed 2.0.2 does not list it | a kariricode/exception release ships it |
+| 2 | Closed 2026-12-06: kariricode/exception 2.0.3 lists LOG 2900–2999 as claimed, with its codes; `composer.json` requires ^2.0.3, the lock holds 2.0.3, and `CodeBlockRegistryTest` requires the claim (the runs cited above used 2.0.2) | closed |
 | 3 | Size-based rotation (1.x had `SizeBasedRotator`) is not offered; rotation is by date | an ADR adds it, or deployments use logrotate |
 | 4 | Escaped mutants (§7) | each is killed by a test or stays documented as equivalent or unobservable |

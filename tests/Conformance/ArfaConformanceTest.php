@@ -435,7 +435,7 @@ final class ArfaConformanceTest extends TestCase
         );
 
         self::assertSame('^2.11', self::at($composer, 'require', 'kariricode/contract'));
-        self::assertSame('^2.0.2', self::at($composer, 'require', 'kariricode/exception'));
+        self::assertSame('^2.0.3', self::at($composer, 'require', 'kariricode/exception'));
         self::assertSame('^3.0', self::at($composer, 'require', 'psr/log'));
         self::assertSame('3.0.0', self::at($composer, 'provide', 'psr/log-implementation'), 'PSR-3 implementations declare it');
 

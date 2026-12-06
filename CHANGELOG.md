@@ -85,7 +85,7 @@ Changes over the 4.0 tarball.
 **Changed**
 
 - Requires kariricode/contract ^2.11 (the tarball asked for ^4.0, which
-  does not exist), kariricode/exception ^2.0.2, psr/log ^3.0 (imported
+  does not exist), kariricode/exception ^2.0.3, psr/log ^3.0 (imported
   but not required) and ext-mbstring.
 - `ChannelLogger` validates its channel name: 1 to 64 letters, digits,
   ".", "_" or "-", starting with a letter or digit.

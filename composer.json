@@ -32,7 +32,7 @@
         "php": "^8.4",
         "ext-mbstring": "*",
         "kariricode/contract": "^2.11",
-        "kariricode/exception": "^2.0.2",
+        "kariricode/exception": "^2.0.3",
         "psr/log": "^3.0"
     },
     "provide": {
