@@ -99,8 +99,8 @@ sources cite Spec V4.3.3. CHANGELOG.md keeps the record of the tarball's
 own review.
 
 `CodeBlockRegistryTest` checks that `LogCode` is a valid code table,
-that the installed CODE-BLOCKS.md leaves 2900–2999 and the prefix LOG to
-this package (and, where it lists the block, that the row matches), and
+that the installed CODE-BLOCKS.md lists 2900–2999 under LOG for this
+package, as claimed or released, with no other row overlapping it, and
 the documented sub-ranges.
 
 ## 4. Error Model (§8)
