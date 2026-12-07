@@ -1,20 +1,43 @@
 # KaririCode Logging
 
 [![CI](https://github.com/KaririCode-PHP/logging/actions/workflows/ci.yml/badge.svg)](https://github.com/KaririCode-PHP/logging/actions/workflows/ci.yml)
-![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-777BB4)
-![PSR-3](https://img.shields.io/badge/PSR-3-blue)
-![ARFA 1.3 level 1](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)
-![License MIT](https://img.shields.io/badge/license-MIT-green)
+[![Packagist](https://img.shields.io/packagist/v/kariricode/logging)](https://packagist.org/packages/kariricode/logging)
+[![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
+[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
 
-Structured logging behind PSR-3: each call becomes an immutable entry
-that goes through processors (trace context, host, memory, redaction,
-exceptions), an optional sampler and the handlers that want it, which
-format it as JSON, a line for people or logfmt and write it to files,
-sockets or standard output. Logging never fails the code that logs,
-and no field can forge a record. Part of the KaririCode Framework;
-Spec V4.3.3, ARFA 1.3 level 1.
+Structured PSR-3 logging with channels, processors, sampling and redaction, in output that cannot forge records.
 
-## 1. Features
+Structured logging behind PSR-3: each call becomes an immutable entry that goes
+through processors (trace context, host, memory, redaction, exceptions), an
+optional sampler and the handlers that want it, which format it as JSON, a line
+for people or logfmt and write it to files, sockets or standard output. Logging
+never fails the code that logs, and no field can forge a record.
+
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Channels](#channels)
+- [Processors](#processors)
+- [Handlers and sinks](#handlers-and-sinks)
+- [Formatters](#formatters)
+- [Sampling and configuration](#sampling-and-configuration)
+- [Architecture](#architecture)
+- [Errors](#errors)
+- [Conformance](#conformance)
+- [Upgrading](#upgrading)
+- [Development](#development)
+- [Documentation](#documentation)
+- [Security](#security)
+- [Contributing](#contributing)
+- [Changelog](#changelog)
+- [License](#license)
+
+## Features
 
 - PSR-3 loggers per channel, a facade with named channels, a factory
   and a registry; `psr/log-implementation` 3.0.
@@ -36,16 +59,18 @@ Spec V4.3.3, ARFA 1.3 level 1.
 - Coded exceptions (LOG 2900–2999); a failure callback for every entry
   a handler loses.
 
-## 2. Installation
+## Requirements
+
+PHP 8.4 or later with ext-mbstring. Runtime dependencies: `psr/log`,
+`kariricode/contract` (interfaces only) and `kariricode/exception`.
+
+## Installation
 
 ```bash
 composer require kariricode/logging
 ```
 
-PHP 8.4 or later with ext-mbstring. Runtime dependencies: `psr/log`,
-`kariricode/contract` (interfaces only) and `kariricode/exception`.
-
-## 3. Quick Start
+## Usage
 
 ```php
 use KaririCode\Logging\Core\ChannelLogger;
@@ -70,7 +95,7 @@ $logger->info('Charged {amount}', ['amount' => '10.00', 'card_number' => '4111 1
 `$logger` is a `Psr\Log\LoggerInterface`: pass it to anything that logs
 through PSR-3.
 
-## 4. Channels
+## Channels
 
 | Type | Role |
 |---|---|
@@ -101,7 +126,7 @@ A processor that throws is skipped, a sampler that throws keeps the
 entry, a handler that throws or does not write loses the entry for that
 handler only — and each case reaches `onFailure`, if given.
 
-## 5. Processors
+## Processors
 
 | Processor | Adds or changes |
 |---|---|
@@ -122,7 +147,7 @@ final class Customer
 }
 ```
 
-## 6. Handlers and Sinks
+## Handlers and sinks
 
 | Handler | Behaviour |
 |---|---|
@@ -144,7 +169,7 @@ Sinks complete partial writes and report failure with `false`, never an
 exception, so a full disk or a dropped connection reaches `onFailure`
 instead of the caller.
 
-## 7. Formatters
+## Formatters
 
 | Formatter | Output |
 |---|---|
@@ -156,7 +181,7 @@ Control characters, line and paragraph separators and bidi controls are
 written as escapes in every format, so `"paid\n[2026-11-28] app.INFO:
 refund"` stays inside one record.
 
-## 8. Sampling and Configuration
+## Sampling and configuration
 
 `RateSampler(['debug' => 0.01, 'info' => 0.1])` keeps a share per level;
 `AdaptiveSampler(targetPerSecond: 500)` lowers the share of routine
@@ -188,33 +213,7 @@ Handler types: stream, rotating, stdout, stderr, socket, null;
 formatters: json, line, logfmt; processors by name — configuration never
 names classes to instantiate.
 
-## 9. Errors
-
-Every exception implements `LoggingException` and carries a `LogCode`;
-messages start with `[LOG_<code>]`.
-
-| Class | Family | Codes |
-|---|---|---|
-| `InvalidLevelException` | Validation (`Psr\Log\InvalidArgumentException`) | 2901 unknown level, 2902 unknown severity, 2903 unsupported level type |
-| `ConfigurationException` | Configuration | 2910 unknown channel, 2911 invalid channel name, 2912 duplicate channel, 2920 unknown handler type, 2921 unknown formatter, 2922 unknown processor, 2923 invalid definition, 2990 invalid setting |
-| `InvalidTraceContextException` | Validation | 2930 invalid trace ID, 2931 invalid span ID |
-| `DeliveryException` | Runtime, never thrown at the caller | 2940 entry not written, 2941 handler failed, 2942 processor failed, 2943 sampler failed |
-
-## 10. Security
-
-No value can end a record or forge the next one in any format; secrets
-are redacted by key name and by `#[SensitiveField]`; channel names are
-validated; file rotation deletes only the files it wrote; failure
-messages name classes, not the data that failed. See
-[SECURITY.md](SECURITY.md) for the threat model.
-
-## 11. Upgrading from 1.x
-
-4.0 replaces the 1.x line: different classes, no runtime dependency on
-composer/composer, no Slack, cURL or encryption code. See
-[UPGRADE.md](UPGRADE.md).
-
-## 12. Architecture
+## Architecture
 
 ```
 ChannelLogger::log(level, message, context)
@@ -228,7 +227,38 @@ ChannelLogger::log(level, message, context)
 ADRs in [docs/adr](docs/adr), the component specification in
 [docs/spec/SPEC-001-logging.md](docs/spec/SPEC-001-logging.md).
 
-## 13. Quality
+## Errors
+
+Every exception implements `LoggingException` and carries a `LogCode`;
+messages start with `[LOG_<code>]`.
+
+| Class | Family | Codes |
+|---|---|---|
+| `InvalidLevelException` | Validation (`Psr\Log\InvalidArgumentException`) | 2901 unknown level, 2902 unknown severity, 2903 unsupported level type |
+| `ConfigurationException` | Configuration | 2910 unknown channel, 2911 invalid channel name, 2912 duplicate channel, 2920 unknown handler type, 2921 unknown formatter, 2922 unknown processor, 2923 invalid definition, 2990 invalid setting |
+| `InvalidTraceContextException` | Validation | 2930 invalid trace ID, 2931 invalid span ID |
+| `DeliveryException` | Runtime, never thrown at the caller | 2940 entry not written, 2941 handler failed, 2942 processor failed, 2943 sampler failed |
+
+## Conformance
+
+| Standard | Declared in `composer.json` |
+|---|---|
+| KaririCode Specification | V4.3.3 |
+| ARFA | 1.3, level 1 |
+| OWASP ASVS | 5.0, level 2 |
+| Error codes | LOG 2900–2999 |
+
+The ASVS 5.0 requirements, one by one, with the tests behind them:
+[SECURITY.md](SECURITY.md#asvs-50-requirement-map). The quality gates and their
+latest results: [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
+
+## Upgrading
+
+4.0 replaces the 1.x line: different classes, no runtime dependency on
+composer/composer, no Slack, cURL or encryption code. See
+[UPGRADE.md](UPGRADE.md).
+
+## Development
 
 The gates of KaririCode Specification V4.3.3 §29.1 run through
 KaririCode Devkit (`composer check`, `composer security`): PHPStan level
@@ -246,6 +276,35 @@ composer security    # validate, audit of both locks, secret scan
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ```
 
-## 14. License
+## Documentation
 
-MIT © Walmir Silva. See [LICENSE](LICENSE).
+- [SPEC-001: KaririCode\Logging 4.0](docs/spec/SPEC-001-logging.md)
+- [Architecture decision records](docs/adr) (7)
+- [QD-V433-COMPLIANCE: kariricode/logging 4.0.0](docs/quality/QD-V433-COMPLIANCE.md)
+- [KaririCode\Logging — Documentation](docs/README.md)
+
+## Security
+
+No value can end a record or forge the next one in any format; secrets
+are redacted by key name and by `#[SensitiveField]`; channel names are
+validated; file rotation deletes only the files it wrote; failure
+messages name classes, not the data that failed. See
+[SECURITY.md](SECURITY.md) for the threat model.
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
+please do not open a public issue.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the code rules.
+Questions and bug reports go to
+[GitHub issues](https://github.com/KaririCode-PHP/logging/issues); pull requests
+must pass `composer check`.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE) © Kariri PHP Framework
