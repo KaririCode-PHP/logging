@@ -46,22 +46,28 @@ application ─► log(level, message, context) ─► processors ─► sampler
 | A flood of log entries exhausting disk or collector | `RateSampler` and `AdaptiveSampler` keep a share of routine entries, never errors; strings are cut at `maxStringLength`, nesting at `maxDepth` | Errors are never sampled, so an error storm is written whole | V2 Validation and Business Logic |
 | Configuration that runs code | `ConfiguratorBridge` builds only the handler types, formatters and processors it knows, plus factories the application registers; no class name from configuration is instantiated | Factories registered by the application run as written | V13 Configuration |
 
-## ASVS 5.0
+## ASVS 5.0 requirement map
 
-Level 2 is the target. The controls above map to these requirements, each
-with a test:
+The target is level 2 (`extra.kariricode.asvs`). ASVS verifies applications, so each
+row names what the package does toward a requirement and what stays with the
+application; the threat model above gives the reasoning. Requirement texts:
+[OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0).
 
-| Control | Test |
-|---|---|
-| Line breaks, controls and bidi characters cannot forge a record | `EscaperTest`, `LineFormatterTest::testAMessageCannotEndTheLineOrForgeTheNext`, `LogfmtFormatterTest::testALineBreakInAValueCannotStartAForgedRecord`, `JsonFormatterTest::testValuesThatCouldBreakTheLineStayInside` |
-| Context cannot replace record fields | `LogfmtFormatterTest::testContextCannotReplaceTheRecordFields` |
-| Channel names are safe | `ChannelLoggerTest::testRejectsNamesThatCouldBreakALogLine` |
-| Sensitive keys and properties are redacted | `SanitizationProcessorTest`, `ContextNormalizerTest::testObjectsShowTheirPublicPropertiesAndHideSensitiveOnes` |
-| Failures never reach the caller and are reported | `ChannelLoggerTest::testAHandlerThatThrowsDoesNotStopTheOthersAndIsReported`, `testACallbackThatThrowsDoesNotReachTheCaller` |
-| Failure messages carry no entry data | `ExceptionTest::testDeliveryFailuresAreRuntimeAndKeepWhatWasThrown` |
-| Rotation deletes only its own files | `RotatingFileHandlerTest::testDeletesOnlyFilesItWrites` |
-| Configuration never names classes | `ConfiguratorBridgeTest::testUnknownNamesAreReported`, `testAFactoryMustReturnAProcessor` |
-| No secrets committed | `kcode secret:scan` and its self-test |
+| Requirement | Level | What the package does | Left to the application | Evidence |
+|---|---|---|---|---|
+| V1.3.2 dynamic code | 1 | `ConfiguratorBridge` builds only the handler types, formatters and processors it knows, plus factories the application registers; no class name from configuration is instantiated | register only factories you trust | `ConfiguratorBridgeTest::testUnknownNamesAreReported`, `testAFactoryMustReturnAProcessor` |
+| V15.1.2 SBOM | 2 | `composer.lock` committed; `composer sbom` writes CycloneDX 1.5; `composer security` audits both locks (see Supply Chain) | keep the application's own inventory | CI, `composer sbom` |
+| V15.2.2 resource-demanding functionality | 2 | `RateSampler` and `AdaptiveSampler` keep a share of routine entries and every error; strings are cut at `maxStringLength` and nesting at `maxDepth` | size the sampling rates for the collector | `testRateSamplerKeepsErrorsAndExceptionsAlways`, `testAdaptiveSamplerKeepsErrorsAndExceptionsWhenSampling`, `testStringsAreCutAtTheLengthInCharacters`, `testNestingStopsAtTheMaximumDepth` |
+| V16.2.1 log metadata | 2 | entries carry time, channel and level; `HostProcessor` adds where, `TraceContextProcessor` the W3C trace context for correlation | add who (the actor) to the context of security events | `testHostProcessorAddsWhereTheEntryWasWritten`, `testTraceContextProcessorGivesEntriesTheProvidersTrace` |
+| V16.2.2 time sources and offsets | 2 | entries are stamped in UTC and written as RFC 3339 with the offset | keep the host clock synchronized | `testNowStampsTheCurrentTimeInUtc` |
+| V16.2.4 common format | 2 | JSON and logfmt formatters, one record per line | — | `JsonFormatterTest`, `LogfmtFormatterTest` |
+| V16.2.5 sensitive data in logs | 2 | `SanitizationProcessor` redacts values under sensitive key names at any depth, extra fields included; `#[SensitiveField]` hides object properties; delivery failures name classes, not data | add your own sensitive names; keep secrets out of messages | `SanitizationProcessorTest`, `testRedactsAtAnyDepthAndInExtraFields`, `ContextNormalizerTest::testObjectsShowTheirPublicPropertiesAndHideSensitiveOnes` |
+| V16.4.1 log injection | 2 | every formatter writes control characters, line and paragraph separators and bidi controls as escapes; logfmt never lets a context key replace a record field; channel names are restricted to a safe set | prefer JSON or logfmt over pretty-printed JSON outside development | `EscaperTest`, `LineFormatterTest::testAMessageCannotEndTheLineOrForgeTheNext`, `LogfmtFormatterTest::testALineBreakInAValueCannotStartAForgedRecord`, `testContextCannotReplaceTheRecordFields`, `JsonFormatterTest::testValuesThatCouldBreakTheLineStayInside`, `ChannelLoggerTest::testRejectsNamesThatCouldBreakALogLine` |
+| V16.4.2 log protection | 2 | `RotatingFileHandler` creates directories with the configured permissions and deletes only the files it wrote | keep log directories out of the web root; choose permissions for the files' readers | `testTheDefaultDirectoryPermissionsAre0755`, `RotatingFileHandlerTest::testDeletesOnlyFilesItWrites` |
+| V16.4.3 separate log system | 2 | `SocketSink` sends entries to a collector over TCP, UDP or a Unix socket and reconnects after a failed write | run the collector on a separate system | `testAFailedWriteClosesTheSocketSoTheNextOneReconnects`, `testAHostMayNameItsTransport` |
+| V16.5.2 external resource failures | 2 | a failing sink, handler, processor, sampler or callback never reaches the caller; `onFailure` receives a `DeliveryException` for every lost entry | pass `onFailure` and count lost entries | `ChannelLoggerTest::testAHandlerThatThrowsDoesNotStopTheOthersAndIsReported`, `testACallbackThatThrowsDoesNotReachTheCaller`, `ExceptionTest::testDeliveryFailuresAreRuntimeAndKeepWhatWasThrown` |
+
+No secrets are committed: `kcode secret:scan` and its self-test run in CI.
 
 ## Supply Chain
 
