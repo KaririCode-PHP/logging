@@ -38,6 +38,8 @@ use Throwable;
  * References: ADR-002.
  *
  * @see https://www.php.net/manual/en/class.countable.php
+ *
+ * @api
  */
 final class BufferedHandler implements Handler, Countable
 {

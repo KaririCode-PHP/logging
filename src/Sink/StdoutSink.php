@@ -29,6 +29,8 @@ use KaririCode\Logging\Contract\Sink;
  * References: The Twelve-Factor App, XI (logs as event streams); ADR-002.
  *
  * @see https://12factor.net/logs
+ *
+ * @api
  */
 final class StdoutSink implements Sink
 {

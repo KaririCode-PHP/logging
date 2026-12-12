@@ -37,6 +37,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: RFC 8259; JSON Lines; W3C Trace Context; ADR-005.
  *
  * @see https://jsonlines.org/
+ *
+ * @api
  */
 final readonly class JsonFormatter implements Formatter
 {

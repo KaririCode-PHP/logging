@@ -38,6 +38,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: kariricode/contract Processor\Pipeline; ADR-007.
  *
  * @see https://github.com/KaririCode-PHP/processor-pipeline
+ *
+ * @api
  */
 final readonly class ProcessorPipelineBridge implements Processor
 {

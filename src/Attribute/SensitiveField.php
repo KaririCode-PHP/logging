@@ -37,6 +37,8 @@ use Attribute;
  * References: ADR-006; OWASP ASVS 5.0 V16.2.5; CWE-532.
  *
  * @see https://cwe.mitre.org/data/definitions/532.html
+ *
+ * @api
  */
 #[Attribute(Attribute::TARGET_PROPERTY)]
 final readonly class SensitiveField

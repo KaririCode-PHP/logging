@@ -33,6 +33,8 @@ use KaririCode\Logging\Exception\ConfigurationException;
  * References: ADR-002; PHP manual, fsockopen() and stream_set_timeout().
  *
  * @see https://www.php.net/manual/en/function.fsockopen.php
+ *
+ * @api
  */
 final class SocketSink implements Sink
 {

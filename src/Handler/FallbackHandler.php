@@ -32,6 +32,8 @@ use Throwable;
  * References: ADR-002.
  *
  * @see https://learn.microsoft.com/en-us/azure/architecture/patterns/retry
+ *
+ * @api
  */
 final readonly class FallbackHandler implements Handler
 {

@@ -29,6 +29,8 @@ namespace KaririCode\Logging\ValueObject;
  * References: ADR-007; ARFA 1.3 P2 (immutable values), P5 (observability).
  *
  * @see https://opentelemetry.io/docs/specs/otel/metrics/
+ *
+ * @api
  */
 final readonly class HandlerMetrics
 {

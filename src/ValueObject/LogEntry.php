@@ -42,6 +42,8 @@ use Stringable;
  * References: PSR-3 §1.2 and §1.3; ADR-001; ARFA 1.3 P2 (immutable values).
  *
  * @see https://www.php-fig.org/psr/psr-3/
+ *
+ * @api
  */
 final readonly class LogEntry
 {
