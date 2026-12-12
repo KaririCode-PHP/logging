@@ -113,6 +113,7 @@ Stringable names; anything else throws `InvalidLevelException`, the
 exception a log call throws:
 
 ```php
+// illustrative — $fileHandler and the $lost counter are your application's
 $logger = new ChannelLogger(
     channel: 'app',
     handlers: [$fileHandler],
@@ -192,6 +193,7 @@ Channels can come from configuration, the "logging" namespace that
 `LoggingConfigProvider` declares to kariricode/configurator:
 
 ```php
+// illustrative — RequestIdProcessor and $requestId are your application's
 $registry = (new ConfiguratorBridge())
     ->withProcessor('request', static fn (): Processor => new RequestIdProcessor($requestId))
     ->registry([
