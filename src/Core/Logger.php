@@ -36,6 +36,8 @@ use Stringable;
  * References: PSR-3; ADR-001.
  *
  * @see https://www.php-fig.org/psr/psr-3/
+ *
+ * @api
  */
 final readonly class Logger implements LoggerInterface
 {

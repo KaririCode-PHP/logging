@@ -41,6 +41,8 @@ use Throwable;
  * ASVS 5.0 V16.3.
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/README.md
+ *
+ * @api
  */
 final class DeliveryException extends RuntimeException implements LoggingException
 {

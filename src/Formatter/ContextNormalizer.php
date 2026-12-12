@@ -44,6 +44,8 @@ use UnitEnum;
  * References: RFC 3339; RFC 8259; ADR-005, ADR-006.
  *
  * @see https://www.rfc-editor.org/rfc/rfc8259
+ *
+ * @api
  */
 final readonly class ContextNormalizer
 {

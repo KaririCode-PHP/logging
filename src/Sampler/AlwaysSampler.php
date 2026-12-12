@@ -28,6 +28,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: ADR-001.
  *
  * @see https://opentelemetry.io/docs/concepts/sampling/
+ *
+ * @api
  */
 final readonly class AlwaysSampler implements Sampler
 {

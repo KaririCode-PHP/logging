@@ -32,6 +32,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: ADR-001; PHP manual, memory_get_usage().
  *
  * @see https://www.php.net/manual/en/function.memory-get-usage.php
+ *
+ * @api
  */
 final readonly class MemoryProcessor implements Processor
 {

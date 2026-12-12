@@ -42,6 +42,8 @@ use KaririCode\Logging\ValueObject\RotationPolicy;
  * References: ADR-002, ADR-005.
  *
  * @see https://www.php.net/manual/en/function.scandir.php
+ *
+ * @api
  */
 final class RotatingFileHandler implements Handler
 {

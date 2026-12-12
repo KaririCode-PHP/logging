@@ -35,6 +35,8 @@ use KaririCode\Logging\Exception\InvalidLevelException;
  * References: RFC 5424 §6.2.1; PSR-3 §1.1; ADR-001.
  *
  * @see https://www.rfc-editor.org/rfc/rfc5424#section-6.2.1
+ *
+ * @api
  */
 enum LogLevel
 {

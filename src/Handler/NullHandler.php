@@ -29,6 +29,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: ADR-001.
  *
  * @see https://en.wikipedia.org/wiki/Null_object_pattern
+ *
+ * @api
  */
 final readonly class NullHandler implements Handler
 {

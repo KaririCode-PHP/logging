@@ -29,6 +29,8 @@ namespace KaririCode\Logging\Contract;
  * References: ADR-002.
  *
  * @see https://www.php.net/manual/en/function.fwrite.php
+ *
+ * @api
  */
 interface Sink
 {

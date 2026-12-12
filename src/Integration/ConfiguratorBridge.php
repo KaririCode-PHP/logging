@@ -72,6 +72,8 @@ use KaririCode\Logging\ValueObject\RotationPolicy;
  * References: kariricode/contract Configuration\ConfigProvider; ADR-007.
  *
  * @see https://github.com/KaririCode-PHP/configurator
+ *
+ * @api
  */
 final readonly class ConfiguratorBridge
 {

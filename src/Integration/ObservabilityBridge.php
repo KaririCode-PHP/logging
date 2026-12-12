@@ -34,6 +34,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: ADR-007; ARFA 1.3 P5 (observability).
  *
  * @see https://opentelemetry.io/docs/specs/otel/metrics/
+ *
+ * @api
  */
 final class ObservabilityBridge implements Handler
 {
