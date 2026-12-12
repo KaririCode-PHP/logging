@@ -27,6 +27,7 @@ never fails the code that logs, and no field can forge a record.
 - [Formatters](#formatters)
 - [Sampling and configuration](#sampling-and-configuration)
 - [Architecture](#architecture)
+- [Limits](#limits)
 - [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
@@ -229,6 +230,13 @@ ChannelLogger::log(level, message, context)
 
 ADRs in [docs/adr](docs/adr), the component specification in
 [docs/spec/SPEC-001-logging.md](docs/spec/SPEC-001-logging.md).
+
+## Limits
+
+- Logging never fails the caller: a broken destination loses entries, not requests, and the loss reaches only the failure callback, if one is given ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
+- A processor that throws is skipped, and a sampler that throws keeps the entry; neither is retried ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
+- Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+- Rotation never deletes a file it did not write, so files left by another logger are not pruned ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)).
 
 ## Errors
 
