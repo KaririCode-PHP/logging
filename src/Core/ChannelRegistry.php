@@ -34,6 +34,8 @@ use Psr\Log\LoggerInterface;
  * References: ADR-001; PSR-3.
  *
  * @see https://www.php-fig.org/psr/psr-3/
+ *
+ * @api
  */
 final class ChannelRegistry implements ChannelRegistryContract
 {

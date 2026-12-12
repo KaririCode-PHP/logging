@@ -34,6 +34,8 @@ use KaririCode\Logging\Exception\ConfigurationException;
  * References: ADR-002; PHP manual, flock() and fopen() modes.
  *
  * @see https://www.php.net/manual/en/function.flock.php
+ *
+ * @api
  */
 final class StreamSink implements Sink
 {

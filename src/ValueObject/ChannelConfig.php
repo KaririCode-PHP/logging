@@ -35,6 +35,8 @@ use KaririCode\Logging\Enum\LogLevel;
  * References: ADR-001; ARFA 1.3 P2 (immutable values).
  *
  * @see https://www.php-fig.org/psr/psr-3/
+ *
+ * @api
  */
 final readonly class ChannelConfig
 {

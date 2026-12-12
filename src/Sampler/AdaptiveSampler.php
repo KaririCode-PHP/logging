@@ -40,6 +40,8 @@ use Throwable;
  * References: ADR-001.
  *
  * @see https://opentelemetry.io/docs/concepts/sampling/
+ *
+ * @api
  */
 final class AdaptiveSampler implements Sampler
 {

@@ -34,6 +34,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: ADR-001, ADR-002.
  *
  * @see https://12factor.net/logs
+ *
+ * @api
  */
 final readonly class StreamHandler implements Handler
 {

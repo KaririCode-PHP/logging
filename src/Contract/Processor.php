@@ -34,6 +34,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: ADR-001, ADR-002.
  *
  * @see https://www.php-fig.org/psr/psr-3/
+ *
+ * @api
  */
 interface Processor
 {

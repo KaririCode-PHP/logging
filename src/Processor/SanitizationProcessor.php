@@ -35,6 +35,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: ADR-006; OWASP ASVS 5.0 V16.2.5; CWE-532; LGPD art. 46.
  *
  * @see https://cwe.mitre.org/data/definitions/532.html
+ *
+ * @api
  */
 final readonly class SanitizationProcessor implements Processor
 {

@@ -58,6 +58,8 @@ use Throwable;
  * References: PSR-3; ADR-001, ADR-002; OWASP ASVS 5.0 V16.3.
  *
  * @see https://www.php-fig.org/psr/psr-3/
+ *
+ * @api
  */
 final readonly class ChannelLogger implements LoggerInterface
 {

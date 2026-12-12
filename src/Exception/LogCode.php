@@ -49,6 +49,8 @@ use KaririCode\Exception\ErrorCode;
  * References: ADR-004; Spec V4.3.3 §8.4; kariricode/exception CODE-BLOCKS.md.
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
+ *
+ * @api
  */
 enum LogCode: int implements ErrorCode
 {

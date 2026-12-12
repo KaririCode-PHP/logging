@@ -35,6 +35,8 @@ use KaririCode\Logging\Exception\InvalidTraceContextException;
  * References: W3C Trace Context §3.2; ADR-001.
  *
  * @see https://www.w3.org/TR/trace-context/#traceparent-header
+ *
+ * @api
  */
 final readonly class TraceContext
 {

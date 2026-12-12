@@ -36,6 +36,8 @@ use Throwable;
  * References: PSR-3 §1.3 (the "exception" key); ADR-001.
  *
  * @see https://www.php-fig.org/psr/psr-3/#13-context
+ *
+ * @api
  */
 final readonly class ExceptionProcessor implements Processor
 {

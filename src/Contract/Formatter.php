@@ -29,6 +29,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: ADR-005; CWE-117.
  *
  * @see https://cwe.mitre.org/data/definitions/117.html
+ *
+ * @api
  */
 interface Formatter
 {

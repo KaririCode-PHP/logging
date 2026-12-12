@@ -39,6 +39,8 @@ use Psr\Log\InvalidArgumentException;
  * §8.4 (Validation family).
  *
  * @see https://www.php-fig.org/psr/psr-3/
+ *
+ * @api
  */
 final class InvalidLevelException extends InvalidArgumentException implements Validation, LoggingException
 {

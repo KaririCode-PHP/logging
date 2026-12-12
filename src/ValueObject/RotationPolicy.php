@@ -40,6 +40,8 @@ use KaririCode\Logging\Exception\ConfigurationException;
  * References: ADR-005; ARFA 1.3 P2 (immutable values).
  *
  * @see https://www.php.net/manual/en/datetime.format.php
+ *
+ * @api
  */
 final readonly class RotationPolicy
 {

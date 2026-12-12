@@ -31,6 +31,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: ADR-001.
  *
  * @see https://www.php.net/manual/en/datetime.format.php
+ *
+ * @api
  */
 final readonly class TimestampProcessor implements Processor
 {

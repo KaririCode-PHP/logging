@@ -32,6 +32,8 @@ use KaririCode\Contract\Configuration\ConfigProvider;
  * References: kariricode/contract Configuration\ConfigProvider; ADR-007.
  *
  * @see https://github.com/KaririCode-PHP/contract
+ *
+ * @api
  */
 final readonly class LoggingConfigProvider implements ConfigProvider
 {

@@ -36,6 +36,8 @@ use KaririCode\Logging\ValueObject\TraceContext;
  * References: W3C Trace Context; ADR-001.
  *
  * @see https://www.w3.org/TR/trace-context/
+ *
+ * @api
  */
 final readonly class TraceContextProcessor implements Processor
 {

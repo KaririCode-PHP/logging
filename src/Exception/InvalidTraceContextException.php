@@ -35,6 +35,8 @@ use KaririCode\Exception\ValidationException;
  * V4.3.3 §8.4 (Validation family).
  *
  * @see https://www.w3.org/TR/trace-context/#trace-id
+ *
+ * @api
  */
 final class InvalidTraceContextException extends ValidationException implements LoggingException
 {

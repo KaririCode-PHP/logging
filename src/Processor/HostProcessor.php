@@ -32,6 +32,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: ADR-001; OpenTelemetry semantic conventions (host.name, process.pid).
  *
  * @see https://opentelemetry.io/docs/specs/semconv/resource/host/
+ *
+ * @api
  */
 final readonly class HostProcessor implements Processor
 {

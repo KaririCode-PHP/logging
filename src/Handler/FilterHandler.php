@@ -33,6 +33,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: RFC 5424 §6.2.1; ADR-001.
  *
  * @see https://www.rfc-editor.org/rfc/rfc5424#section-6.2.1
+ *
+ * @api
  */
 final readonly class FilterHandler implements Handler
 {

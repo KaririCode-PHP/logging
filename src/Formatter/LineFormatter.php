@@ -33,6 +33,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: PSR-3 §1.2; ADR-005; CWE-117.
  *
  * @see https://cwe.mitre.org/data/definitions/117.html
+ *
+ * @api
  */
 final readonly class LineFormatter implements Formatter
 {

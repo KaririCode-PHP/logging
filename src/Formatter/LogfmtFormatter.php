@@ -36,6 +36,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * References: logfmt (Brandur Leach, 2013); ADR-005; CWE-117.
  *
  * @see https://brandur.org/logfmt
+ *
+ * @api
  */
 final readonly class LogfmtFormatter implements Formatter
 {

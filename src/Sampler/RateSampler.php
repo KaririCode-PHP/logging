@@ -36,6 +36,8 @@ use Throwable;
  * References: ADR-001; PHP manual, Random\Randomizer::nextFloat().
  *
  * @see https://www.php.net/manual/en/random-randomizer.nextfloat.php
+ *
+ * @api
  */
 final readonly class RateSampler implements Sampler
 {
