@@ -26,8 +26,8 @@ never fails the code that logs, and no field can forge a record.
 - [Handlers and sinks](#handlers-and-sinks)
 - [Formatters](#formatters)
 - [Sampling and configuration](#sampling-and-configuration)
-- [Architecture](#architecture)
 - [Limits](#limits)
+- [Architecture](#architecture)
 - [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
@@ -217,6 +217,13 @@ Handler types: stream, rotating, stdout, stderr, socket, null;
 formatters: json, line, logfmt; processors by name — configuration never
 names classes to instantiate.
 
+## Limits
+
+- Logging never fails the caller: a broken destination loses entries, not requests, and the loss reaches only the failure callback, if one is given ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
+- A processor that throws is skipped, and a sampler that throws keeps the entry; neither is retried ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
+- Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+- Rotation never deletes a file it did not write, so files left by another logger are not pruned ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)).
+
 ## Architecture
 
 ```
@@ -230,13 +237,6 @@ ChannelLogger::log(level, message, context)
 
 ADRs in [docs/adr](docs/adr), the component specification in
 [docs/spec/SPEC-001-logging.md](docs/spec/SPEC-001-logging.md).
-
-## Limits
-
-- Logging never fails the caller: a broken destination loses entries, not requests, and the loss reaches only the failure callback, if one is given ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
-- A processor that throws is skipped, and a sampler that throws keeps the entry; neither is retried ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
-- Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
-- Rotation never deletes a file it did not write, so files left by another logger are not pruned ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)).
 
 ## Errors
 
@@ -256,14 +256,13 @@ This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | V4.3.3 |
+| KaririCode Specification | 4.6.0 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 2 |
 | Error codes | LOG 2900–2999 |
 
 The ASVS 5.0 requirements, one by one, with the tests behind them:
-[SECURITY.md](SECURITY.md#asvs-50-requirement-map). The quality gates and their
-latest results: [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
+[SECURITY.md](SECURITY.md#asvs-50-requirement-map).
 
 ## Compatibility
 
@@ -277,17 +276,17 @@ composer/composer, no Slack, cURL or encryption code. See
 
 ## Development
 
-The gates of KaririCode Specification V4.3.3 §29.1 run through
+The gates of KaririCode Specification 4.6.0 §29.1 run through
 KaririCode Devkit (`composer check`, `composer security`): PHPStan level
 max, Psalm level 1, PER-CS 3.0, the complexity budgets, three suites
 (unit, integration with real files, sockets and processes, conformance)
 and mutation testing. The measured results are in
-[docs/quality/QD-V433-COMPLIANCE.md](docs/quality/QD-V433-COMPLIANCE.md);
+[docs/quality/QD-V460-COMPLIANCE.md](docs/quality/QD-V460-COMPLIANCE.md);
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run them.
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock
-kcode init           # KaririCode Devkit 1.3.1: the toolchain pinned in devkit.php, into .kcode/
+kcode init           # KaririCode Devkit 1.8.0: the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the three suites, mutation
 composer security    # validate, audit of both locks, secret scan
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
@@ -297,6 +296,7 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 
 - [SPEC-001: KaririCode\Logging 4.0](docs/spec/SPEC-001-logging.md)
 - [Architecture decision records](docs/adr) (7)
+- [QD-V460-COMPLIANCE: kariricode/logging](docs/quality/QD-V460-COMPLIANCE.md)
 - [QD-V433-COMPLIANCE: kariricode/logging 4.0.0](docs/quality/QD-V433-COMPLIANCE.md)
 - [KaririCode\Logging — Documentation](docs/README.md)
 
