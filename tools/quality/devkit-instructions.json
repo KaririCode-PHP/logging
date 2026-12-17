@@ -1,0 +1,14 @@
+{
+    "schema_version": "1.0",
+    "php_version": "8.4.28",
+    "lanes": {
+        "logging-log/jit": {
+            "instructions": 90731200,
+            "ratio": null
+        },
+        "logging-log/opcache": {
+            "instructions": 111435652,
+            "ratio": null
+        }
+    }
+}

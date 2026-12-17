@@ -52,7 +52,7 @@ final class BufferedHandler implements Handler, Countable
         private readonly LogLevel $flushLevel = LogLevel::Error,
     ) {
         if ($bufferSize < 1) {
-            throw ConfigurationException::invalidSetting('BufferedHandler', 'bufferSize must be at least 1');
+            throw ConfigurationException::bufferSizeBelowOne();
         }
     }
 

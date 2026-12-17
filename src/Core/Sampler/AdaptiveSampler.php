@@ -61,7 +61,7 @@ final class AdaptiveSampler implements Sampler
         private readonly ?Closure $clock = null,
     ) {
         if ($targetPerSecond < 1 || $windowSeconds < 1 || !($minimumRate > 0.0 && $minimumRate <= 1.0)) {
-            throw ConfigurationException::invalidSetting('AdaptiveSampler', 'targetPerSecond and windowSeconds must be at least 1 and minimumRate above 0.0 and at most 1.0');
+            throw ConfigurationException::adaptiveSamplerOutOfRange();
         }
 
         $this->windowStart = $this->now();

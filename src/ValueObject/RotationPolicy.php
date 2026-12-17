@@ -55,14 +55,14 @@ final readonly class RotationPolicy
         public ?Closure $clock = null,
     ) {
         if ($maxFiles < 0) {
-            throw ConfigurationException::invalidSetting('RotationPolicy', 'maxFiles must be 0 or more');
+            throw ConfigurationException::rotationMaxFilesNegative();
         }
 
         $sample = new DateTimeImmutable('2026-11-28 13:14:15', $timezone);
         $text = $sample->format($dateFormat);
 
         if (preg_match(self::SAFE_NAME, $text) !== 1 || $this->parse($text)?->format($dateFormat) !== $text) {
-            throw ConfigurationException::invalidSetting('RotationPolicy', 'dateFormat must write letters, digits, ".", "_" or "-" and parse back to the same text');
+            throw ConfigurationException::rotationDateFormatInvalid();
         }
     }
 

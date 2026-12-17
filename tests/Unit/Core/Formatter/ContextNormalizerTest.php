@@ -9,11 +9,13 @@ use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Core\Formatter\ContextNormalizer;
 use KaririCode\Logging\Tests\Unit\Double\Customer;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class ContextNormalizerTest extends TestCase
 {
-    public function testDefaults(): void
+    #[Test]
+    public function defaults(): void
     {
         $normalizer = new ContextNormalizer();
 
@@ -21,7 +23,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame(10_000, $normalizer->maxStringLength);
     }
 
-    public function testRejectsADepthOrLengthBelowOne(): void
+    #[Test]
+    public function rejectsADepthOrLengthBelowOne(): void
     {
         foreach ([[0, 10], [10, 0]] as [$depth, $length]) {
             try {
@@ -29,13 +32,15 @@ final class ContextNormalizerTest extends TestCase
                 self::fail('expected ConfigurationException');
             } catch (ConfigurationException $e) {
                 self::assertSame(LogCode::InvalidSetting, $e->errorCode);
+                self::assertSame('ContextNormalizer', $e->component);
             }
         }
 
         self::assertSame(1, new ContextNormalizer(maxDepth: 1, maxStringLength: 1)->maxDepth);
     }
 
-    public function testScalarsAndNullPassUnchanged(): void
+    #[Test]
+    public function scalarsAndNullPassUnchanged(): void
     {
         $normalizer = new ContextNormalizer();
 
@@ -43,12 +48,14 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame('alone', $normalizer->normalize('alone'));
     }
 
-    public function testNonFiniteFloatsBecomeStrings(): void
+    #[Test]
+    public function nonFiniteFloatsBecomeStrings(): void
     {
         self::assertSame(['INF', '-INF', 'NaN'], new ContextNormalizer()->normalize([\INF, -\INF, \NAN]));
     }
 
-    public function testStringsAreCutAtTheLengthInCharacters(): void
+    #[Test]
+    public function stringsAreCutAtTheLengthInCharacters(): void
     {
         $normalizer = new ContextNormalizer(maxStringLength: 4);
 
@@ -58,7 +65,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame('ãéîõ', $normalizer->normalize('ãéîõ'));
     }
 
-    public function testNestingStopsAtTheMaximumDepth(): void
+    #[Test]
+    public function nestingStopsAtTheMaximumDepth(): void
     {
         $normalizer = new ContextNormalizer(maxDepth: 2);
 
@@ -66,7 +74,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame(['a' => ['b' => 1]], $normalizer->normalize(['a' => ['b' => 1]]));
     }
 
-    public function testExceptionsBecomeStructures(): void
+    #[Test]
+    public function exceptionsBecomeStructures(): void
     {
         $previous = new \LogicException('first', 3);
         $exception = new \RuntimeException('second', 7, $previous);
@@ -86,7 +95,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame(3, $normalized['previous']['code']);
     }
 
-    public function testAnExceptionAtTheMaximumDepthLeavesOutItsFramesAndCause(): void
+    #[Test]
+    public function anExceptionAtTheMaximumDepthLeavesOutItsFramesAndCause(): void
     {
         $exception = new \RuntimeException('deep', 0, new \LogicException('cause'));
         $normalized = new ContextNormalizer(maxDepth: 1)->normalize(['error' => $exception]);
@@ -96,7 +106,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame(['class', 'message', 'code', 'file'], array_keys($normalized['error']));
     }
 
-    public function testACauseOneLevelUpStillShowsItsMessage(): void
+    #[Test]
+    public function aCauseOneLevelUpStillShowsItsMessage(): void
     {
         $exception = new \RuntimeException('top', 0, new \LogicException('cause', 0, new \LogicException('root')));
         $normalized = new ContextNormalizer(maxDepth: 1)->normalize($exception);
@@ -107,7 +118,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertArrayNotHasKey('previous', $normalized['previous']);
     }
 
-    public function testLongExceptionMessagesAreCut(): void
+    #[Test]
+    public function longExceptionMessagesAreCut(): void
     {
         $normalized = new ContextNormalizer(maxStringLength: 3)->normalize(new \RuntimeException('abcdef'));
 
@@ -115,7 +127,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame('abc...[truncated]', $normalized['message']);
     }
 
-    public function testDatesEnumsAndStringableObjects(): void
+    #[Test]
+    public function datesEnumsAndStringableObjects(): void
     {
         $stringable = new class implements \Stringable {
             public function __toString(): string
@@ -136,7 +149,8 @@ final class ContextNormalizerTest extends TestCase
         );
     }
 
-    public function testObjectsShowTheirPublicPropertiesAndHideSensitiveOnes(): void
+    #[Test]
+    public function objectsShowTheirPublicPropertiesAndHideSensitiveOnes(): void
     {
         $customer = new Customer(name: 'Ana', taxId: '123.456.789-09', card: '4111 1111 1111 1111');
 
@@ -147,7 +161,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame('private values are not written', $customer->password());
     }
 
-    public function testACycleIsNamedInsteadOfFollowed(): void
+    #[Test]
+    public function aCycleIsNamedInsteadOfFollowed(): void
     {
         $customer = new Customer(name: 'Ana', taxId: 'x', card: 'y');
         $customer->referrer = $customer;
@@ -158,7 +173,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame('[circular ' . Customer::class . ']', $normalized['referrer']);
     }
 
-    public function testTheSameObjectTwiceIsNotACycle(): void
+    #[Test]
+    public function theSameObjectTwiceIsNotACycle(): void
     {
         $shared = new Customer(name: 'Bia', taxId: 'x', card: 'y');
 
@@ -170,7 +186,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame('Bia', $normalized['b']['name']);
     }
 
-    public function testObjectPropertiesCountTowardsTheDepth(): void
+    #[Test]
+    public function objectPropertiesCountTowardsTheDepth(): void
     {
         $inner = new Customer(name: 'Inner', taxId: 'x', card: 'y');
         $outer = new Customer(name: 'Outer', taxId: 'x', card: 'y');
@@ -185,7 +202,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame('[max depth reached]', $normalized['referrer']['name']);
     }
 
-    public function testResources(): void
+    #[Test]
+    public function resources(): void
     {
         $open = fopen('php://memory', 'r');
         $closed = fopen('php://memory', 'r');
@@ -199,7 +217,8 @@ final class ContextNormalizerTest extends TestCase
     }
 
 
-    public function testEachCauseIsOneLevelDeeperThanItsEffect(): void
+    #[Test]
+    public function eachCauseIsOneLevelDeeperThanItsEffect(): void
     {
         $exception = new \RuntimeException('top', 0, new \LogicException('cause', 0, new \LogicException('root')));
         $normalized = new ContextNormalizer(maxDepth: 2)->normalize($exception);
@@ -212,7 +231,8 @@ final class ContextNormalizerTest extends TestCase
         self::assertArrayNotHasKey('trace', $normalized['previous']['previous']);
     }
 
-    public function testEveryFrameIsWritten(): void
+    #[Test]
+    public function everyFrameIsWritten(): void
     {
         $exception = new \RuntimeException('x');
         $normalized = new ContextNormalizer()->normalize($exception);

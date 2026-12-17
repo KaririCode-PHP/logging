@@ -7,11 +7,13 @@ namespace KaririCode\Logging\Tests\Unit\ValueObject;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\ValueObject\ChannelConfig;
 use KaririCode\Logging\ValueObject\HandlerMetrics;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class HandlerMetricsTest extends TestCase
 {
-    public function testRatesOverTheEntriesReceived(): void
+    #[Test]
+    public function ratesOverTheEntriesReceived(): void
     {
         $metrics = new HandlerMetrics(entriesTotal: 8, entriesHandled: 6, entriesFailed: 2, lastWriteMs: 0.5, totalWriteMs: 4.0, levelCounts: ['info' => 8]);
 
@@ -22,7 +24,8 @@ final class HandlerMetricsTest extends TestCase
         self::assertSame(0.5, $metrics->lastWriteMs);
     }
 
-    public function testRatesAreZeroBeforeTheFirstEntry(): void
+    #[Test]
+    public function ratesAreZeroBeforeTheFirstEntry(): void
     {
         $metrics = new HandlerMetrics(entriesTotal: 0, entriesHandled: 0, entriesFailed: 0, lastWriteMs: 0.0, totalWriteMs: 0.0, levelCounts: []);
 
@@ -30,7 +33,8 @@ final class HandlerMetricsTest extends TestCase
         self::assertSame(0.0, $metrics->averageWriteMs());
     }
 
-    public function testChannelConfigDefaults(): void
+    #[Test]
+    public function channelConfigDefaults(): void
     {
         $config = new ChannelConfig();
 

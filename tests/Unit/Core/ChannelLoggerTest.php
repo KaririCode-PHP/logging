@@ -15,6 +15,7 @@ use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use KaririCode\Logging\ValueObject\LogEntry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\InvalidArgumentException;
 use Psr\Log\LogLevel as PsrLevel;
@@ -24,7 +25,8 @@ final class ChannelLoggerTest extends TestCase
     /** @var list<array{DeliveryException, ?LogEntry}> */
     private array $failures = [];
 
-    public function testEachPsr3MethodLogsAtItsLevel(): void
+    #[Test]
+    public function eachPsr3MethodLogsAtItsLevel(): void
     {
         $handler = new RecordingHandler();
         $logger = new ChannelLogger(channel: 'app', handlers: [$handler]);
@@ -41,7 +43,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame(LogLevel::cases(), array_map(static fn(LogEntry $entry): LogLevel => $entry->level, $handler->entries));
     }
 
-    public function testAnEntryCarriesTheChannelMessageAndContext(): void
+    #[Test]
+    public function anEntryCarriesTheChannelMessageAndContext(): void
     {
         $handler = new RecordingHandler();
         $stringable = new class implements \Stringable {
@@ -61,7 +64,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame('UTC', $entry->timestamp->getTimezone()->getName());
     }
 
-    public function testLevelsMayBeNamesInAnyCaseEnumCasesOrStringable(): void
+    #[Test]
+    public function levelsMayBeNamesInAnyCaseEnumCasesOrStringable(): void
     {
         $handler = new RecordingHandler();
         $logger = new ChannelLogger(channel: 'app', handlers: [$handler]);
@@ -79,7 +83,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame([LogLevel::Warning, LogLevel::Alert, LogLevel::Critical], array_map(static fn(LogEntry $entry): LogLevel => $entry->level, $handler->entries));
     }
 
-    public function testAnUnknownLevelThrowsThePsr3Exception(): void
+    #[Test]
+    public function anUnknownLevelThrowsThePsr3Exception(): void
     {
         $logger = new ChannelLogger(channel: 'app', handlers: [new RecordingHandler()]);
 
@@ -100,7 +105,8 @@ final class ChannelLoggerTest extends TestCase
         }
     }
 
-    public function testEntriesBelowTheMinimumAreDropped(): void
+    #[Test]
+    public function entriesBelowTheMinimumAreDropped(): void
     {
         $handler = new RecordingHandler();
         $logger = new ChannelLogger(channel: 'app', handlers: [$handler], minimumLevel: LogLevel::Warning);
@@ -112,7 +118,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame(['kept', 'kept too'], $handler->messages());
     }
 
-    public function testProcessorsRunInOrderBeforeTheHandlers(): void
+    #[Test]
+    public function processorsRunInOrderBeforeTheHandlers(): void
     {
         $handler = new RecordingHandler();
         $logger = new ChannelLogger(channel: 'app', handlers: [$handler], processors: [$this->tag('first'), $this->tag('second')]);
@@ -122,7 +129,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame(['tags' => 'first,second'], $handler->entries[0]->extra);
     }
 
-    public function testAProcessorThatThrowsIsSkippedAndReported(): void
+    #[Test]
+    public function aProcessorThatThrowsIsSkippedAndReported(): void
     {
         $handler = new RecordingHandler();
         $thrown = new \RuntimeException('geo lookup failed');
@@ -147,7 +155,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame(['tags' => 'before'], $entry?->extra);
     }
 
-    public function testTheSamplerDecidesWhatReachesTheHandlers(): void
+    #[Test]
+    public function theSamplerDecidesWhatReachesTheHandlers(): void
     {
         $handler = new RecordingHandler();
         $logger = new ChannelLogger(channel: 'app', handlers: [$handler], sampler: $this->sampler(static fn(LogEntry $entry): bool => $entry->message !== 'dropped'));
@@ -158,7 +167,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame(['kept'], $handler->messages());
     }
 
-    public function testASamplerThatThrowsKeepsTheEntryAndIsReported(): void
+    #[Test]
+    public function aSamplerThatThrowsKeepsTheEntryAndIsReported(): void
     {
         $handler = new RecordingHandler();
         $logger = new ChannelLogger(
@@ -175,7 +185,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame('kept', $this->failures[0][1]?->message);
     }
 
-    public function testEveryHandlerThatWantsTheEntryGetsIt(): void
+    #[Test]
+    public function everyHandlerThatWantsTheEntryGetsIt(): void
     {
         $all = new RecordingHandler();
         $errors = new RecordingHandler(minimumLevel: LogLevel::Error);
@@ -189,7 +200,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame([], $this->failures, 'a handler that does not want an entry is not a failure');
     }
 
-    public function testAnEntryAHandlerDoesNotWriteIsReported(): void
+    #[Test]
+    public function anEntryAHandlerDoesNotWriteIsReported(): void
     {
         $failing = new RecordingHandler(result: false);
         $healthy = new RecordingHandler();
@@ -204,7 +216,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame('x', $this->failures[0][1]?->message);
     }
 
-    public function testAHandlerThatThrowsDoesNotStopTheOthersAndIsReported(): void
+    #[Test]
+    public function aHandlerThatThrowsDoesNotStopTheOthersAndIsReported(): void
     {
         $thrown = new \RuntimeException('disk full');
         $healthy = new RecordingHandler();
@@ -217,7 +230,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame($thrown, $this->failures[0][0]->getPrevious());
     }
 
-    public function testWithoutACallbackFailuresAreSilent(): void
+    #[Test]
+    public function withoutACallbackFailuresAreSilent(): void
     {
         $logger = new ChannelLogger(channel: 'app', handlers: [new RecordingHandler(failure: new \RuntimeException()), new RecordingHandler(result: false)]);
 
@@ -227,7 +241,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame([], $this->failures);
     }
 
-    public function testACallbackThatThrowsDoesNotReachTheCaller(): void
+    #[Test]
+    public function aCallbackThatThrowsDoesNotReachTheCaller(): void
     {
         $healthy = new RecordingHandler();
         $logger = new ChannelLogger(
@@ -241,7 +256,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertSame(['x'], $healthy->messages());
     }
 
-    public function testCloseClosesEveryHandlerAndReportsFailures(): void
+    #[Test]
+    public function closeClosesEveryHandlerAndReportsFailures(): void
     {
         $first = new RecordingHandler(closeFailure: new \RuntimeException('cannot flush'));
         $second = new RecordingHandler();
@@ -255,7 +271,8 @@ final class ChannelLoggerTest extends TestCase
         self::assertNull($this->failures[0][1]);
     }
 
-    public function testALoggerWithoutHandlersAcceptsCalls(): void
+    #[Test]
+    public function aLoggerWithoutHandlersAcceptsCalls(): void
     {
         $logger = new ChannelLogger(channel: 'quiet', onFailure: $this->recordFailure(...));
         $logger->info('nothing happens');
@@ -276,7 +293,8 @@ final class ChannelLoggerTest extends TestCase
     }
 
     #[DataProvider('validNames')]
-    public function testAcceptsNamesThatSurviveALogLine(string $name): void
+    #[Test]
+    public function acceptsNamesThatSurviveALogLine(string $name): void
     {
         $handler = new RecordingHandler();
         new ChannelLogger(channel: $name, handlers: [$handler])->info('x');
@@ -297,7 +315,8 @@ final class ChannelLoggerTest extends TestCase
     }
 
     #[DataProvider('invalidNames')]
-    public function testRejectsNamesThatCouldBreakALogLine(string $name): void
+    #[Test]
+    public function rejectsNamesThatCouldBreakALogLine(string $name): void
     {
         try {
             new ChannelLogger(channel: $name);

@@ -13,11 +13,13 @@ use KaririCode\Logging\Core\Processor\TimestampProcessor;
 use KaririCode\Logging\Core\Processor\TraceContextProcessor;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\ValueObject\TraceContext;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class ProcessorsTest extends TestCase
 {
-    public function testExceptionProcessorStructuresTheContextException(): void
+    #[Test]
+    public function exceptionProcessorStructuresTheContextException(): void
     {
         $exception = new \RuntimeException('Payment failed', 42, new \LogicException('cause', 7));
         $line = __LINE__ - 1;
@@ -37,7 +39,8 @@ final class ProcessorsTest extends TestCase
         self::assertSame(9, $entry->context['order']);
     }
 
-    public function testExceptionProcessorLimitsFramesAndSaysHowManyWereLeftOut(): void
+    #[Test]
+    public function exceptionProcessorLimitsFramesAndSaysHowManyWereLeftOut(): void
     {
         $exception = $this->nested(5);
         $total = count($exception->getTrace());
@@ -51,7 +54,8 @@ final class ProcessorsTest extends TestCase
         self::assertSame('... ' . ($total - 2) . ' more frames', $structure['trace'][2]);
     }
 
-    public function testExceptionProcessorWithEnoughDepthLeavesNothingOut(): void
+    #[Test]
+    public function exceptionProcessorWithEnoughDepthLeavesNothingOut(): void
     {
         $exception = new \RuntimeException('x');
         $total = count($exception->getTrace());
@@ -63,7 +67,8 @@ final class ProcessorsTest extends TestCase
         self::assertStringNotContainsString('more frames', self::text(end($structure['trace'])));
     }
 
-    public function testExceptionProcessorFollowsTheCausesUpToTheirLimit(): void
+    #[Test]
+    public function exceptionProcessorFollowsTheCausesUpToTheirLimit(): void
     {
         $exception = new \RuntimeException('0', 0, new \RuntimeException('1', 0, new \RuntimeException('2', 0, new \RuntimeException('3'))));
 
@@ -77,7 +82,8 @@ final class ProcessorsTest extends TestCase
         self::assertSame(['0', '1', '2', '3'], $this->chain(new ExceptionProcessor()->process(Entries::at(context: ['exception' => $exception]))->context['exception']));
     }
 
-    public function testExceptionProcessorLeavesOtherEntriesAlone(): void
+    #[Test]
+    public function exceptionProcessorLeavesOtherEntriesAlone(): void
     {
         $plain = Entries::at(context: ['order' => 1]);
         $notAThrowable = Entries::at(context: ['exception' => 'just text']);
@@ -87,7 +93,8 @@ final class ProcessorsTest extends TestCase
         self::assertSame($notAThrowable, $processor->process($notAThrowable));
     }
 
-    public function testExceptionProcessorRejectsNegativeLimits(): void
+    #[Test]
+    public function exceptionProcessorRejectsNegativeLimits(): void
     {
         foreach ([[-1, 0], [0, -1]] as [$frames, $previous]) {
             try {
@@ -95,11 +102,13 @@ final class ProcessorsTest extends TestCase
                 self::fail('expected ConfigurationException');
             } catch (ConfigurationException $e) {
                 self::assertSame(LogCode::InvalidSetting, $e->errorCode);
+                self::assertSame('ExceptionProcessor', $e->component);
             }
         }
     }
 
-    public function testHostProcessorAddsWhereTheEntryWasWritten(): void
+    #[Test]
+    public function hostProcessorAddsWhereTheEntryWasWritten(): void
     {
         $extra = new HostProcessor()->process(Entries::at(extra: ['kept' => 1]))->extra;
         $hostname = gethostname();
@@ -111,7 +120,8 @@ final class ProcessorsTest extends TestCase
         self::assertSame(\PHP_SAPI, $extra['sapi']);
     }
 
-    public function testMemoryProcessorAddsBytes(): void
+    #[Test]
+    public function memoryProcessorAddsBytes(): void
     {
         $extra = new MemoryProcessor()->process(Entries::at())->extra;
 
@@ -122,7 +132,8 @@ final class ProcessorsTest extends TestCase
         self::assertArrayNotHasKey('memory_usage', $extra);
     }
 
-    public function testMemoryProcessorCanWriteReadableSizes(): void
+    #[Test]
+    public function memoryProcessorCanWriteReadableSizes(): void
     {
         $real = new MemoryProcessor(formatAsReadable: true)->process(Entries::at())->extra;
         $allocated = new MemoryProcessor(realUsage: false, formatAsReadable: true)->process(Entries::at())->extra;
@@ -134,12 +145,14 @@ final class ProcessorsTest extends TestCase
         self::assertArrayNotHasKey('memory_usage_bytes', $real);
     }
 
-    public function testTimestampProcessorAddsTheEntryTimeInMilliseconds(): void
+    #[Test]
+    public function timestampProcessorAddsTheEntryTimeInMilliseconds(): void
     {
         self::assertSame(1_795_871_655_123, new TimestampProcessor()->process(Entries::at())->extra['timestamp_unix_ms']);
     }
 
-    public function testTraceContextProcessorGivesEntriesTheProvidersTrace(): void
+    #[Test]
+    public function traceContextProcessorGivesEntriesTheProvidersTrace(): void
     {
         $trace = Entries::trace();
         $processor = new TraceContextProcessor(traceProvider: static fn(): TraceContext => $trace);
@@ -147,7 +160,8 @@ final class ProcessorsTest extends TestCase
         self::assertSame($trace, $processor->process(Entries::at())->trace);
     }
 
-    public function testTraceContextProcessorKeepsATraceTheEntryHas(): void
+    #[Test]
+    public function traceContextProcessorKeepsATraceTheEntryHas(): void
     {
         $existing = Entries::at()->withTrace(Entries::trace(withParent: false));
         $processor = new TraceContextProcessor(traceProvider: static fn(): TraceContext => Entries::trace());
@@ -155,7 +169,8 @@ final class ProcessorsTest extends TestCase
         self::assertSame($existing, $processor->process($existing));
     }
 
-    public function testTraceContextProcessorGeneratesWhenTheProviderHasNothing(): void
+    #[Test]
+    public function traceContextProcessorGeneratesWhenTheProviderHasNothing(): void
     {
         foreach ([null, 'not a trace'] as $answer) {
             $trace = new TraceContextProcessor(traceProvider: static fn(): mixed => $answer)->process(Entries::at())->trace;
@@ -167,7 +182,8 @@ final class ProcessorsTest extends TestCase
         self::assertNotNull(new TraceContextProcessor()->process(Entries::at())->trace);
     }
 
-    public function testTraceContextProcessorCanLeaveEntriesWithoutATrace(): void
+    #[Test]
+    public function traceContextProcessorCanLeaveEntriesWithoutATrace(): void
     {
         $entry = Entries::at();
 
@@ -182,7 +198,8 @@ final class ProcessorsTest extends TestCase
         return $value;
     }
 
-    public function testExceptionProcessorDefaultsKeepThirtyFramesAndFiveCauses(): void
+    #[Test]
+    public function exceptionProcessorDefaultsKeepThirtyFramesAndFiveCauses(): void
     {
         $deep = $this->nested(40);
         $structure = new ExceptionProcessor()->process(Entries::at(context: ['exception' => $deep]))->context['exception'];
@@ -200,7 +217,8 @@ final class ProcessorsTest extends TestCase
         self::assertSame(['7', '6', '5', '4', '3', '2'], $this->chain(new ExceptionProcessor()->process(Entries::at(context: ['exception' => $chain]))->context['exception']));
     }
 
-    public function testExceptionProcessorAcceptsZeroLimits(): void
+    #[Test]
+    public function exceptionProcessorAcceptsZeroLimits(): void
     {
         $exception = new \RuntimeException('x', 0, new \LogicException('cause'));
         $structure = new ExceptionProcessor(maxTraceDepth: 0, maxPreviousDepth: 0)->process(Entries::at(context: ['exception' => $exception]))->context['exception'];
@@ -210,7 +228,8 @@ final class ProcessorsTest extends TestCase
         self::assertArrayNotHasKey('previous', $structure);
     }
 
-    public function testMemorySizesAreWrittenInTheLargestFittingUnit(): void
+    #[Test]
+    public function memorySizesAreWrittenInTheLargestFittingUnit(): void
     {
         self::assertSame(
             ['0 B', '1023 B', '1 KB', '1.5 KB', '1023.99 KB', '1 MB', '1.18 MB', '12.25 MB', '1 GB', '2 TB', '2048 TB'],

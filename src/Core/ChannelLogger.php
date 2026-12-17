@@ -81,7 +81,7 @@ final readonly class ChannelLogger implements LoggerInterface
         private ?Closure $onFailure = null,
     ) {
         if (preg_match(self::NAME, $channel) !== 1) {
-            throw ConfigurationException::invalidChannelName($channel);
+            throw ConfigurationException::channelNameInvalid();
         }
     }
 

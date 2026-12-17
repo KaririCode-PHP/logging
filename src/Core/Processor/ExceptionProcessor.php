@@ -47,14 +47,14 @@ final readonly class ExceptionProcessor implements Processor
         private int $maxPreviousDepth = 5,
     ) {
         if ($maxTraceDepth < 0 || $maxPreviousDepth < 0) {
-            throw ConfigurationException::invalidSetting('ExceptionProcessor', 'maxTraceDepth and maxPreviousDepth must be 0 or more');
+            throw ConfigurationException::exceptionDepthNegative();
         }
     }
 
     #[\Override]
     public function process(LogEntry $entry): LogEntry
     {
-        /** @var mixed $exception */
+        /** @var mixed $exception Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         $exception = $entry->context['exception'] ?? null;
 
         return $exception instanceof Throwable ? $entry->withContext(['exception' => $this->structure($exception, 0)]) : $entry;

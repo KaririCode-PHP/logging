@@ -104,12 +104,12 @@ final readonly class ConfiguratorBridge
         $default = $logging['default'] ?? null;
 
         if (!is_array($channels) || ($default !== null && !is_string($default))) {
-            throw ConfigurationException::invalidDefinition('logging', '"channels" must map names to definitions and "default" must be a channel name');
+            throw ConfigurationException::channelsNotAMap();
         }
 
         $loggers = [];
 
-        /** @var mixed $definition */
+        /** @var mixed $definition Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($channels as $key => $definition) {
             $name = (string) $key;
             $loggers[] = [$name, $this->logger($name, self::map($definition, $name))];
@@ -137,7 +137,7 @@ final readonly class ConfiguratorBridge
             }
         }
 
-        throw ConfigurationException::invalidDefinition('logging', '"default" must name one of the channels');
+        throw ConfigurationException::defaultNotAChannel();
     }
 
     /** @param array<array-key, mixed> $definition */
@@ -161,12 +161,12 @@ final readonly class ConfiguratorBridge
         $handlers = [];
         $processors = [];
 
-        /** @var mixed $handler */
+        /** @var mixed $handler Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach (self::items(definition: $definition, key: 'handlers', channel: $name) as $handler) {
             $handlers[] = $this->handler(definition: self::map($handler, $name), channel: $name, channelLevel: $level);
         }
 
-        /** @var mixed $processor */
+        /** @var mixed $processor Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach (self::items(definition: $definition, key: 'processors', channel: $name) as $processor) {
             $processors[] = $this->processor($processor, $name);
         }
@@ -205,7 +205,7 @@ final readonly class ConfiguratorBridge
                 port: self::integer(definition: $definition, key: 'port', default: 0, channel: $channel),
             ),
             'null' => new NullSink(),
-            default => throw ConfigurationException::unknownHandlerType($channel, $type),
+            default => throw ConfigurationException::handlerTypeUnknown($channel),
         };
     }
 
@@ -215,20 +215,20 @@ final readonly class ConfiguratorBridge
             'json' => new JsonFormatter(),
             'line' => new LineFormatter(),
             'logfmt' => new LogfmtFormatter(),
-            default => throw ConfigurationException::unknownFormatter($channel, $name),
+            default => throw ConfigurationException::formatterUnknown($channel),
         };
     }
 
     private function processor(mixed $name, string $channel): Processor
     {
         if (!is_string($name)) {
-            throw ConfigurationException::invalidDefinition($channel, 'each processor must be given by name');
+            throw ConfigurationException::processorNotNamed($channel);
         }
 
         $processor = isset($this->processors[$name]) ? ($this->processors[$name])() : self::builtIn($name, $channel);
 
         if (!$processor instanceof Processor) {
-            throw ConfigurationException::invalidDefinition($channel, 'the factory of a registered processor must return a Processor');
+            throw ConfigurationException::processorFactoryInvalid($channel);
         }
 
         return $processor;
@@ -243,7 +243,7 @@ final readonly class ConfiguratorBridge
             'host' => new HostProcessor(),
             'exception' => new ExceptionProcessor(),
             'sanitize' => new SanitizationProcessor(),
-            default => throw ConfigurationException::unknownProcessor($channel, $name),
+            default => throw ConfigurationException::processorUnknown($channel),
         };
     }
 
@@ -251,7 +251,7 @@ final readonly class ConfiguratorBridge
     private static function map(mixed $value, string $channel): array
     {
         if (!is_array($value)) {
-            throw ConfigurationException::invalidDefinition($channel, 'a channel and each of its handlers must be a map of settings');
+            throw ConfigurationException::definitionNotAMap($channel);
         }
 
         return $value;
@@ -267,7 +267,7 @@ final readonly class ConfiguratorBridge
         $value = $definition[$key] ?? [];
 
         if (!is_array($value) || !array_is_list($value)) {
-            throw ConfigurationException::invalidDefinition($channel, "\"{$key}\" must be a list");
+            throw ConfigurationException::settingNotAList($channel, $key);
         }
 
         return $value;
@@ -279,7 +279,7 @@ final readonly class ConfiguratorBridge
         $value = $definition[$key] ?? $default;
 
         if (!is_string($value)) {
-            throw ConfigurationException::invalidDefinition($channel, "\"{$key}\" must be a string");
+            throw ConfigurationException::settingNotAString($channel, $key);
         }
 
         return $value;
@@ -291,7 +291,7 @@ final readonly class ConfiguratorBridge
         $value = $definition[$key] ?? $default;
 
         if (!is_int($value)) {
-            throw ConfigurationException::invalidDefinition($channel, "\"{$key}\" must be an integer");
+            throw ConfigurationException::settingNotAnInteger($channel, $key);
         }
 
         return $value;

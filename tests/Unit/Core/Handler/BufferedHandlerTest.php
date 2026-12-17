@@ -12,11 +12,13 @@ use KaririCode\Logging\Core\Handler\BufferedHandler;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use KaririCode\Logging\ValueObject\LogEntry;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class BufferedHandlerTest extends TestCase
 {
-    public function testHoldsEntriesUntilTheBufferIsFull(): void
+    #[Test]
+    public function holdsEntriesUntilTheBufferIsFull(): void
     {
         $target = new RecordingHandler();
         $buffered = new BufferedHandler(target: $target, bufferSize: 3);
@@ -31,7 +33,8 @@ final class BufferedHandlerTest extends TestCase
         self::assertCount(0, $buffered);
     }
 
-    public function testASeriousEntryWritesTheBufferWithIt(): void
+    #[Test]
+    public function aSeriousEntryWritesTheBufferWithIt(): void
     {
         $target = new RecordingHandler();
         $buffered = new BufferedHandler(target: $target, bufferSize: 100, flushLevel: LogLevel::Warning);
@@ -44,7 +47,8 @@ final class BufferedHandlerTest extends TestCase
         self::assertSame(['context', 'more context', 'warning'], $target->messages());
     }
 
-    public function testDefaultsFlushOnErrorsAndAtFiftyEntries(): void
+    #[Test]
+    public function defaultsFlushOnErrorsAndAtFiftyEntries(): void
     {
         $target = new RecordingHandler();
         $buffered = new BufferedHandler(target: $target);
@@ -63,7 +67,8 @@ final class BufferedHandlerTest extends TestCase
         self::assertCount(52, $target->entries);
     }
 
-    public function testEntriesTheTargetDoesNotWantAreNotHeld(): void
+    #[Test]
+    public function entriesTheTargetDoesNotWantAreNotHeld(): void
     {
         $target = new RecordingHandler(minimumLevel: LogLevel::Error);
         $buffered = new BufferedHandler(target: $target, bufferSize: 10);
@@ -74,7 +79,8 @@ final class BufferedHandlerTest extends TestCase
         self::assertCount(0, $buffered);
     }
 
-    public function testFlushWritesEveryEntryAndReportsAnyLoss(): void
+    #[Test]
+    public function flushWritesEveryEntryAndReportsAnyLoss(): void
     {
         $target = new RecordingHandler(result: false);
         $buffered = new BufferedHandler(target: $target, bufferSize: 10);
@@ -86,7 +92,8 @@ final class BufferedHandlerTest extends TestCase
         self::assertTrue($buffered->flush(), 'an empty buffer has nothing to lose');
     }
 
-    public function testFlushGoesOnPastATargetThatThrows(): void
+    #[Test]
+    public function flushGoesOnPastATargetThatThrows(): void
     {
         $target = new RecordingHandler(failure: new \RuntimeException('disk full'));
         $buffered = new BufferedHandler(target: $target, bufferSize: 10);
@@ -98,14 +105,16 @@ final class BufferedHandlerTest extends TestCase
         self::assertCount(0, $buffered);
     }
 
-    public function testAFlushTriggeredByAnEntryReportsItsResult(): void
+    #[Test]
+    public function aFlushTriggeredByAnEntryReportsItsResult(): void
     {
         $buffered = new BufferedHandler(target: new RecordingHandler(result: false), bufferSize: 1);
 
         self::assertFalse($buffered->handle(Entries::at()));
     }
 
-    public function testOneLostEntryMakesTheFlushFailEvenIfLaterOnesAreWritten(): void
+    #[Test]
+    public function oneLostEntryMakesTheFlushFailEvenIfLaterOnesAreWritten(): void
     {
         $flaky = new class implements Handler {
             /** @var list<string> */
@@ -140,7 +149,8 @@ final class BufferedHandlerTest extends TestCase
         self::assertSame(['written'], $flaky->written);
     }
 
-    public function testCloseWritesTheBufferAndClosesTheTarget(): void
+    #[Test]
+    public function closeWritesTheBufferAndClosesTheTarget(): void
     {
         $target = new RecordingHandler();
         $buffered = new BufferedHandler(target: $target, bufferSize: 10);
@@ -152,7 +162,8 @@ final class BufferedHandlerTest extends TestCase
         self::assertSame(1, $target->closed);
     }
 
-    public function testTheBufferIsWrittenWhenTheHandlerGoesAway(): void
+    #[Test]
+    public function theBufferIsWrittenWhenTheHandlerGoesAway(): void
     {
         $target = new RecordingHandler();
         $buffered = new BufferedHandler(target: $target, bufferSize: 10);
@@ -163,7 +174,8 @@ final class BufferedHandlerTest extends TestCase
         self::assertSame(['pending'], $target->messages());
     }
 
-    public function testATargetThatThrowsDoesNotEscapeTheDestructor(): void
+    #[Test]
+    public function aTargetThatThrowsDoesNotEscapeTheDestructor(): void
     {
         $target = new RecordingHandler(failure: new \RuntimeException('disk full'));
         $buffered = new BufferedHandler(target: $target, bufferSize: 10);
@@ -174,15 +186,18 @@ final class BufferedHandlerTest extends TestCase
         self::assertSame(['pending'], $target->messages());
     }
 
-    public function testRejectsABufferSmallerThanOne(): void
+    #[Test]
+    public function rejectsABufferSmallerThanOne(): void
     {
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode(LogCode::InvalidSetting->value);
+        $this->expectExceptionMessage('Invalid BufferedHandler setting');
 
         new BufferedHandler(target: new RecordingHandler(), bufferSize: 0);
     }
 
-    public function testABufferOfOneWritesEachEntry(): void
+    #[Test]
+    public function aBufferOfOneWritesEachEntry(): void
     {
         $target = new RecordingHandler();
         new BufferedHandler(target: $target, bufferSize: 1)->handle(Entries::at(level: LogLevel::Debug));

@@ -8,11 +8,13 @@ use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Core\Formatter\ContextNormalizer;
 use KaririCode\Logging\Core\Formatter\JsonFormatter;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class JsonFormatterTest extends TestCase
 {
-    public function testWritesOneJsonObjectPerLine(): void
+    #[Test]
+    public function writesOneJsonObjectPerLine(): void
     {
         $entry = Entries::at(level: LogLevel::Warning, message: 'Paid', context: ['order' => 42, 'ratio' => 1.0, 'path' => '/a/b'], extra: ['pid' => 7])
             ->withTrace(Entries::trace());
@@ -25,7 +27,8 @@ final class JsonFormatterTest extends TestCase
         );
     }
 
-    public function testEmptyContextExtraAndTraceAreLeftOut(): void
+    #[Test]
+    public function emptyContextExtraAndTraceAreLeftOut(): void
     {
         self::assertSame(
             '{"timestamp":"2026-11-28T13:14:15.123+00:00","level":"info","level_code":6,"channel":"app","message":"Paid"}' . "\n",
@@ -33,7 +36,8 @@ final class JsonFormatterTest extends TestCase
         );
     }
 
-    public function testAParentlessSpanAndTraceFieldsSwitchedOff(): void
+    #[Test]
+    public function aParentlessSpanAndTraceFieldsSwitchedOff(): void
     {
         $entry = Entries::at()->withTrace(Entries::trace(withParent: false));
 
@@ -42,7 +46,8 @@ final class JsonFormatterTest extends TestCase
         self::assertStringNotContainsString('trace_id', new JsonFormatter(includeTraceFields: false)->format($entry));
     }
 
-    public function testValuesThatCouldBreakTheLineStayInside(): void
+    #[Test]
+    public function valuesThatCouldBreakTheLineStayInside(): void
     {
         $line = new JsonFormatter()->format(Entries::at(message: "paid\n{\"level\":\"emergency\"} \u{202E}evil", context: ['note' => "a\u{2028}b"]));
 
@@ -55,7 +60,8 @@ final class JsonFormatterTest extends TestCase
         self::assertSame('info', $record['level']);
     }
 
-    public function testInvalidUtf8IsReplacedInsteadOfLosingTheEntry(): void
+    #[Test]
+    public function invalidUtf8IsReplacedInsteadOfLosingTheEntry(): void
     {
         $line = new JsonFormatter()->format(Entries::at(message: "caf\xE9", context: ["k\xFF" => "v\xFF"]));
         $record = json_decode($line, true, flags: \JSON_THROW_ON_ERROR);
@@ -65,7 +71,8 @@ final class JsonFormatterTest extends TestCase
         self::assertSame(["k\u{FFFD}" => "v\u{FFFD}"], $record['context']);
     }
 
-    public function testWhatJsonCannotEncodeIsReplacedByAMarker(): void
+    #[Test]
+    public function whatJsonCannotEncodeIsReplacedByAMarker(): void
     {
         $deep = 'bottom';
 
@@ -82,7 +89,8 @@ final class JsonFormatterTest extends TestCase
         self::assertSame('Paid', $record['message']);
     }
 
-    public function testPrettyPrintSpreadsTheRecordOverLines(): void
+    #[Test]
+    public function prettyPrintSpreadsTheRecordOverLines(): void
     {
         $text = new JsonFormatter(prettyPrint: true)->format(Entries::at(message: "two\nlines"));
 
@@ -93,7 +101,8 @@ final class JsonFormatterTest extends TestCase
         self::assertSame('two' . "\n" . 'lines', $record['message']);
     }
 
-    public function testABatchIsTheRecordsInOrder(): void
+    #[Test]
+    public function aBatchIsTheRecordsInOrder(): void
     {
         $formatter = new JsonFormatter();
         $first = Entries::at(message: 'one');
@@ -104,7 +113,8 @@ final class JsonFormatterTest extends TestCase
     }
 
 
-    public function testMarkupIsWrittenAsItIs(): void
+    #[Test]
+    public function markupIsWrittenAsItIs(): void
     {
         self::assertStringContainsString('"message":"<b>bold</b> & \'q\'"', new JsonFormatter()->format(Entries::at(message: "<b>bold</b> & 'q'")));
     }

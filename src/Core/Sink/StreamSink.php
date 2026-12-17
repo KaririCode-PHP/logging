@@ -53,11 +53,11 @@ final class StreamSink implements Sink
         private readonly string $mode = 'a',
     ) {
         if ($path === '') {
-            throw ConfigurationException::invalidSetting('StreamSink', 'the path must not be empty');
+            throw ConfigurationException::streamPathEmpty();
         }
 
         if (!in_array(needle: $mode, haystack: self::MODES, strict: true)) {
-            throw ConfigurationException::invalidSetting('StreamSink', 'the mode must be a, w, c or x, with an optional b');
+            throw ConfigurationException::streamModeInvalid();
         }
     }
 

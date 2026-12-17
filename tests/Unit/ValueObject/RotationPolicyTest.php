@@ -8,11 +8,13 @@ use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\ValueObject\RotationPolicy;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class RotationPolicyTest extends TestCase
 {
-    public function testDefaults(): void
+    #[Test]
+    public function defaults(): void
     {
         $policy = new RotationPolicy();
 
@@ -22,12 +24,14 @@ final class RotationPolicyTest extends TestCase
         self::assertNull($policy->clock);
     }
 
-    public function testZeroFilesMeansKeepEveryFile(): void
+    #[Test]
+    public function zeroFilesMeansKeepEveryFile(): void
     {
         self::assertSame(0, new RotationPolicy(maxFiles: 0)->maxFiles);
     }
 
-    public function testRejectsANegativeFileCount(): void
+    #[Test]
+    public function rejectsANegativeFileCount(): void
     {
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode(LogCode::InvalidSetting->value);
@@ -47,7 +51,8 @@ final class RotationPolicyTest extends TestCase
     }
 
     #[DataProvider('unusableFormats')]
-    public function testRejectsFormatsThatCannotNameAFileOrBeReadBack(string $format): void
+    #[Test]
+    public function rejectsFormatsThatCannotNameAFileOrBeReadBack(string $format): void
     {
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('dateFormat must write letters, digits');
@@ -55,7 +60,8 @@ final class RotationPolicyTest extends TestCase
         new RotationPolicy(dateFormat: $format);
     }
 
-    public function testNowFollowsTheClockInThePolicyTimeZone(): void
+    #[Test]
+    public function nowFollowsTheClockInThePolicyTimeZone(): void
     {
         $policy = new RotationPolicy(
             timezone: new \DateTimeZone('America/Fortaleza'),
@@ -65,7 +71,8 @@ final class RotationPolicyTest extends TestCase
         self::assertSame('2026-11-28T22:30:00-03:00', $policy->now()->format(\DATE_ATOM));
     }
 
-    public function testNowReadsTheSystemClockWithoutOne(): void
+    #[Test]
+    public function nowReadsTheSystemClockWithoutOne(): void
     {
         $now = new RotationPolicy()->now();
 
@@ -73,7 +80,8 @@ final class RotationPolicyTest extends TestCase
         self::assertLessThan(5, abs($now->getTimestamp() - time()));
     }
 
-    public function testParseReadsOnlyWhatTheFormatWrites(): void
+    #[Test]
+    public function parseReadsOnlyWhatTheFormatWrites(): void
     {
         $policy = new RotationPolicy(dateFormat: 'Ymd');
 

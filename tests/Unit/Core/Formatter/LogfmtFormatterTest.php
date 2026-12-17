@@ -7,13 +7,15 @@ namespace KaririCode\Logging\Tests\Unit\Core\Formatter;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class LogfmtFormatterTest extends TestCase
 {
     private const string PREFIX = 'ts=2026-11-28T13:14:15.123+00:00 level=info channel=app ';
 
-    public function testWritesKeyValuePairs(): void
+    #[Test]
+    public function writesKeyValuePairs(): void
     {
         self::assertSame(
             'ts=2026-11-28T13:14:15.123+00:00 level=debug channel=app msg=Paid order=42' . "\n",
@@ -21,7 +23,8 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
-    public function testValuesAreQuotedWhenTheyMustBe(): void
+    #[Test]
+    public function valuesAreQuotedWhenTheyMustBe(): void
     {
         $line = new LogfmtFormatter()->format(Entries::at(message: 'User logged in', context: [
             'empty' => '',
@@ -39,7 +42,8 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
-    public function testALineBreakInAValueCannotStartAForgedRecord(): void
+    #[Test]
+    public function aLineBreakInAValueCannotStartAForgedRecord(): void
     {
         $line = new LogfmtFormatter()->format(Entries::at(message: "paid\nts=2026 level=emergency msg=forged \u{202E}"));
 
@@ -47,7 +51,8 @@ final class LogfmtFormatterTest extends TestCase
         self::assertSame(self::PREFIX . 'msg="paid\nts=2026 level=emergency msg=forged \u202e"' . "\n", $line);
     }
 
-    public function testScalarsAreWrittenAsText(): void
+    #[Test]
+    public function scalarsAreWrittenAsText(): void
     {
         self::assertSame(
             self::PREFIX . 'msg=Paid yes=true no=false nothing="" int=-3 float=1.5 whole=2' . "\n",
@@ -55,7 +60,8 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
-    public function testMapsBecomeDottedKeysAndListsJson(): void
+    #[Test]
+    public function mapsBecomeDottedKeysAndListsJson(): void
     {
         self::assertSame(
             self::PREFIX . 'msg=Paid user.id=7 user.address.city=Crato tags="[\"a\",\"b\"]" none=[]' . "\n",
@@ -63,7 +69,8 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
-    public function testContextCannotReplaceTheRecordFields(): void
+    #[Test]
+    public function contextCannotReplaceTheRecordFields(): void
     {
         $line = new LogfmtFormatter()->format(
             Entries::at(context: ['level' => 'emergency', 'msg' => 'forged', 'ts' => 'x', 'channel' => 'y', 'trace_id' => 'z'], extra: ['level' => 'alert', 'pid' => 7])
@@ -77,7 +84,8 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
-    public function testExtraFieldsFollowTheContext(): void
+    #[Test]
+    public function extraFieldsFollowTheContext(): void
     {
         self::assertSame(
             self::PREFIX . 'msg=Paid order=1 extra.order=2 host=web' . "\n",
@@ -85,7 +93,8 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
-    public function testKeysKeepOnlySafeCharacters(): void
+    #[Test]
+    public function keysKeepOnlySafeCharacters(): void
     {
         self::assertSame(
             self::PREFIX . 'msg=Paid user_name=ana a_b_c=1 _=empty 0=zero' . "\n",
@@ -93,7 +102,8 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
-    public function testABatchIsTheLinesInOrder(): void
+    #[Test]
+    public function aBatchIsTheLinesInOrder(): void
     {
         $formatter = new LogfmtFormatter();
 

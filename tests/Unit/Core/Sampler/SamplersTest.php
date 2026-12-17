@@ -12,6 +12,7 @@ use KaririCode\Logging\Core\Sampler\AdaptiveSampler;
 use KaririCode\Logging\Core\Sampler\AlwaysSampler;
 use KaririCode\Logging\Core\Sampler\RateSampler;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
@@ -20,12 +21,14 @@ final class SamplersTest extends TestCase
 {
     private float $now = 1_000.0;
 
-    public function testAlwaysSamplerKeepsEverything(): void
+    #[Test]
+    public function alwaysSamplerKeepsEverything(): void
     {
         self::assertTrue(new AlwaysSampler()->shouldSample(Entries::at(level: LogLevel::Debug)));
     }
 
-    public function testRateSamplerKeepsErrorsAndExceptionsAlways(): void
+    #[Test]
+    public function rateSamplerKeepsErrorsAndExceptionsAlways(): void
     {
         $sampler = new RateSampler(levelRates: ['debug' => 0.0, 'error' => 0.0, 'critical' => 0.0], defaultRate: 0.0);
 
@@ -36,7 +39,8 @@ final class SamplersTest extends TestCase
         self::assertFalse($sampler->shouldSample(Entries::at(level: LogLevel::Warning)));
     }
 
-    public function testRateSamplerUsesTheLevelRateOrTheDefault(): void
+    #[Test]
+    public function rateSamplerUsesTheLevelRateOrTheDefault(): void
     {
         $sampler = new RateSampler(levelRates: ['DEBUG' => 0.0, 'info' => 1.0], defaultRate: 0.0);
 
@@ -46,7 +50,8 @@ final class SamplersTest extends TestCase
         self::assertTrue(new RateSampler()->shouldSample(Entries::at(level: LogLevel::Debug)), 'the default keeps everything');
     }
 
-    public function testAPartialRateKeepsThatShareAtRandom(): void
+    #[Test]
+    public function aPartialRateKeepsThatShareAtRandom(): void
     {
         $sampler = new RateSampler(levelRates: ['debug' => 0.3], randomizer: new Randomizer(new Mt19937(2026)));
         $kept = 0;
@@ -59,7 +64,8 @@ final class SamplersTest extends TestCase
         self::assertLessThan(3_150, $kept);
     }
 
-    public function testRateSamplerRejectsUnknownLevelsAndRatesOutOfRange(): void
+    #[Test]
+    public function rateSamplerRejectsUnknownLevelsAndRatesOutOfRange(): void
     {
         try {
             new RateSampler(levelRates: ['verbose' => 0.5]);
@@ -74,13 +80,15 @@ final class SamplersTest extends TestCase
                 self::fail('expected ConfigurationException');
             } catch (ConfigurationException $e) {
                 self::assertSame(LogCode::InvalidSetting, $e->errorCode);
+                self::assertSame('RateSampler', $e->component);
             }
         }
 
         self::assertTrue(new RateSampler(levelRates: ['debug' => 0.0, 'info' => 1.0], defaultRate: 0.0)->shouldSample(Entries::at(level: LogLevel::Info)));
     }
 
-    public function testAdaptiveSamplerKeepsEverythingUntilAWindowIsOverTheTarget(): void
+    #[Test]
+    public function adaptiveSamplerKeepsEverythingUntilAWindowIsOverTheTarget(): void
     {
         $sampler = $this->adaptive(target: 10, window: 1);
 
@@ -91,7 +99,8 @@ final class SamplersTest extends TestCase
         self::assertSame(1.0, $sampler->currentRate());
     }
 
-    public function testAdaptiveSamplerLowersTheShareToMeetTheTarget(): void
+    #[Test]
+    public function adaptiveSamplerLowersTheShareToMeetTheTarget(): void
     {
         $sampler = $this->adaptive(target: 10, window: 2);
 
@@ -111,7 +120,8 @@ final class SamplersTest extends TestCase
         self::assertSame([true, false, false, false, true, false, false, false, true, false, false, false], $kept);
     }
 
-    public function testAdaptiveSamplerKeepsErrorsAndExceptionsWhenSampling(): void
+    #[Test]
+    public function adaptiveSamplerKeepsErrorsAndExceptionsWhenSampling(): void
     {
         $sampler = $this->adaptive(target: 1, window: 1);
 
@@ -128,7 +138,8 @@ final class SamplersTest extends TestCase
         self::assertFalse($sampler->shouldSample(Entries::at(level: LogLevel::Info)));
     }
 
-    public function testAdaptiveSamplerNeverGoesBelowTheMinimumRate(): void
+    #[Test]
+    public function adaptiveSamplerNeverGoesBelowTheMinimumRate(): void
     {
         $sampler = $this->adaptive(target: 1, window: 1, minimum: 0.5);
 
@@ -142,7 +153,8 @@ final class SamplersTest extends TestCase
         self::assertSame(0.5, $sampler->currentRate());
     }
 
-    public function testAdaptiveSamplerRecoversWhenTheVolumeFalls(): void
+    #[Test]
+    public function adaptiveSamplerRecoversWhenTheVolumeFalls(): void
     {
         $sampler = $this->adaptive(target: 10, window: 1);
 
@@ -160,7 +172,8 @@ final class SamplersTest extends TestCase
         self::assertSame(1.0, $sampler->currentRate());
     }
 
-    public function testAdaptiveSamplerCountsAWindowOfExactlyTheTargetAsWithinIt(): void
+    #[Test]
+    public function adaptiveSamplerCountsAWindowOfExactlyTheTargetAsWithinIt(): void
     {
         $sampler = $this->adaptive(target: 10, window: 1);
 
@@ -177,7 +190,8 @@ final class SamplersTest extends TestCase
         self::assertSame(0.909, round($sampler->currentRate(), 3), '11 entries in 1 s against 10');
     }
 
-    public function testAdaptiveSamplerRejectsUnusableSettings(): void
+    #[Test]
+    public function adaptiveSamplerRejectsUnusableSettings(): void
     {
         foreach ([[0, 10, 0.01], [10, 0, 0.01], [10, 10, 0.0], [10, 10, 1.01], [10, 10, \NAN]] as [$target, $window, $minimum]) {
             try {
@@ -185,13 +199,15 @@ final class SamplersTest extends TestCase
                 self::fail('expected ConfigurationException');
             } catch (ConfigurationException $e) {
                 self::assertSame(LogCode::InvalidSetting, $e->errorCode);
+                self::assertSame('AdaptiveSampler', $e->component);
             }
         }
 
         self::assertSame(1.0, new AdaptiveSampler(targetPerSecond: 1, windowSeconds: 1, minimumRate: 1.0)->currentRate());
     }
 
-    public function testAdaptiveSamplerReadsTheMonotonicClockWithoutOne(): void
+    #[Test]
+    public function adaptiveSamplerReadsTheMonotonicClockWithoutOne(): void
     {
         $sampler = new AdaptiveSampler();
 
@@ -205,7 +221,8 @@ final class SamplersTest extends TestCase
     }
 
 
-    public function testAdaptiveSamplerDefaultsAimAtAThousandPerSecondOverTenSeconds(): void
+    #[Test]
+    public function adaptiveSamplerDefaultsAimAtAThousandPerSecondOverTenSeconds(): void
     {
         $sampler = new AdaptiveSampler(clock: fn(): float => $this->now);
 
@@ -222,7 +239,8 @@ final class SamplersTest extends TestCase
         self::assertSame(0.5, round($sampler->currentRate(), 4), '20,001 entries in 10 s against 1,000 per second');
     }
 
-    public function testTheStrideIsTheNearestWholeNumber(): void
+    #[Test]
+    public function theStrideIsTheNearestWholeNumber(): void
     {
         // 50 entries in 2 s is 25 per second against 10: a rate of 0.4, one in 2.5, kept as one in 3.
         $sampler = $this->adaptive(target: 10, window: 2);

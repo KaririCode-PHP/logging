@@ -54,7 +54,7 @@ final readonly class ContextNormalizer
         public int $maxStringLength = 10_000,
     ) {
         if ($maxDepth < 1 || $maxStringLength < 1) {
-            throw ConfigurationException::invalidSetting('ContextNormalizer', 'maxDepth and maxStringLength must be at least 1');
+            throw ConfigurationException::normalizerLimitBelowOne();
         }
     }
 
@@ -119,7 +119,7 @@ final readonly class ContextNormalizer
     {
         $normalized = [];
 
-        /** @var mixed $item */
+        /** @var mixed $item Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($items as $key => $item) {
             $normalized[$key] = $this->walk(value: $item, depth: $depth + 1, visiting: $visiting);
         }

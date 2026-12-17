@@ -57,11 +57,11 @@ final readonly class TraceContext
         }
 
         if (preg_match(self::SPAN_ID, $spanId) !== 1) {
-            throw InvalidTraceContextException::spanId('span');
+            throw InvalidTraceContextException::spanIdInvalid();
         }
 
         if ($parentSpanId !== null && preg_match(self::SPAN_ID, $parentSpanId) !== 1) {
-            throw InvalidTraceContextException::spanId('parent span');
+            throw InvalidTraceContextException::parentSpanIdInvalid();
         }
     }
 

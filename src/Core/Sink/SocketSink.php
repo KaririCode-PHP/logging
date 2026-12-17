@@ -50,7 +50,7 @@ final class SocketSink implements Sink
         private readonly bool $persistent = true,
     ) {
         if ($host === '' || $port < 0 || $port > 65535 || $timeout <= 0.0) {
-            throw ConfigurationException::invalidSetting('SocketSink', 'the host must not be empty, the port must be 0 to 65535 and the timeout above 0');
+            throw ConfigurationException::socketAddressInvalid();
         }
     }
 

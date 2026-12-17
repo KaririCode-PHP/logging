@@ -44,7 +44,7 @@ final readonly class FilterHandler implements Handler
         private ?LogLevel $maximumLevel = null,
     ) {
         if ($maximumLevel !== null && !$maximumLevel->isAtLeast($minimumLevel)) {
-            throw ConfigurationException::invalidSetting('FilterHandler', 'maximumLevel must be at least as severe as minimumLevel');
+            throw ConfigurationException::levelRangeInverted();
         }
     }
 

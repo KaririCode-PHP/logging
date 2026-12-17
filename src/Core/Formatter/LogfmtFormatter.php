@@ -111,12 +111,15 @@ final readonly class LogfmtFormatter implements Formatter
     {
         $flat = [];
 
-        /** @var mixed $value */
+        /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($fields as $key => $value) {
             $name = $prefix . self::key((string) $key);
 
             if (is_array($value) && $value !== [] && !array_is_list($value)) {
-                $flat = [...$flat, ...self::flatten($value, $name . '.')];
+                // Appended pair by pair: spreading into $flat would copy it once per nested map (KC-PERF-007).
+                foreach (self::flatten($value, $name . '.') as $nestedName => $text) {
+                    $flat[$nestedName] = $text;
+                }
             } else {
                 $flat[$name] = self::text($value);
             }

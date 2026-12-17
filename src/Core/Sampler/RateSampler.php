@@ -75,7 +75,7 @@ final readonly class RateSampler implements Sampler
     private static function rate(float $rate): float
     {
         if (!($rate >= 0.0 && $rate <= 1.0)) {
-            throw ConfigurationException::invalidSetting('RateSampler', 'every rate must be from 0.0 to 1.0');
+            throw ConfigurationException::sampleRateOutOfRange();
         }
 
         return $rate;

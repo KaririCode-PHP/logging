@@ -54,7 +54,7 @@ final readonly class TraceContextProcessor implements Processor
             return $entry;
         }
 
-        /** @var mixed $trace */
+        /** @var mixed $trace Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         $trace = $this->traceProvider === null ? null : ($this->traceProvider)();
 
         if (!$trace instanceof TraceContext) {

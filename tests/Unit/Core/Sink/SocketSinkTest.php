@@ -7,6 +7,7 @@ namespace KaririCode\Logging\Tests\Unit\Core\Sink;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Core\Sink\SocketSink;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class SocketSinkTest extends TestCase
@@ -33,7 +34,8 @@ final class SocketSinkTest extends TestCase
         }
     }
 
-    public function testWritesRecordsToTheCollector(): void
+    #[Test]
+    public function writesRecordsToTheCollector(): void
     {
         $sink = new SocketSink(host: '127.0.0.1', port: $this->port, timeout: 2.5, persistent: false);
 
@@ -47,7 +49,8 @@ final class SocketSinkTest extends TestCase
         $sink->close();
     }
 
-    public function testAHostMayNameItsTransport(): void
+    #[Test]
+    public function aHostMayNameItsTransport(): void
     {
         $sink = new SocketSink(host: 'tcp://127.0.0.1', port: $this->port, persistent: false);
 
@@ -56,7 +59,8 @@ final class SocketSinkTest extends TestCase
         $sink->close();
     }
 
-    public function testAPersistentSocketWorksTheSame(): void
+    #[Test]
+    public function aPersistentSocketWorksTheSame(): void
     {
         $sink = new SocketSink(host: '127.0.0.1', port: $this->port, timeout: 1.0);
 
@@ -65,7 +69,8 @@ final class SocketSinkTest extends TestCase
         $sink->close();
     }
 
-    public function testNoCollectorIsAFailureAndTheNextWriteTriesAgain(): void
+    #[Test]
+    public function noCollectorIsAFailureAndTheNextWriteTriesAgain(): void
     {
         self::assertNotNull($this->server);
         fclose($this->server);
@@ -77,7 +82,8 @@ final class SocketSinkTest extends TestCase
         self::assertSame(2, $sink->failures());
     }
 
-    public function testRejectsAnUnusableAddressOrTimeout(): void
+    #[Test]
+    public function rejectsAnUnusableAddressOrTimeout(): void
     {
         $cases = [['', 514, 1.0], ['127.0.0.1', -1, 1.0], ['127.0.0.1', 65_536, 1.0], ['127.0.0.1', 514, 0.0], ['127.0.0.1', 514, -1.0]];
 
@@ -87,6 +93,7 @@ final class SocketSinkTest extends TestCase
                 self::fail("expected ConfigurationException for {$host}:{$port} {$timeout}");
             } catch (ConfigurationException $e) {
                 self::assertSame(LogCode::InvalidSetting, $e->errorCode);
+                self::assertSame('SocketSink', $e->component);
             }
         }
 
@@ -118,7 +125,8 @@ final class SocketSinkTest extends TestCase
     }
 
 
-    public function testAFailedWriteClosesTheSocketSoTheNextOneReconnects(): void
+    #[Test]
+    public function aFailedWriteClosesTheSocketSoTheNextOneReconnects(): void
     {
         self::assertNotNull($this->server);
         $sink = new SocketSink(host: '127.0.0.1', port: $this->port, timeout: 1.0, persistent: false);

@@ -9,11 +9,13 @@ use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\ValueObject\TraceContext;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class TraceContextTest extends TestCase
 {
-    public function testKeepsValidIds(): void
+    #[Test]
+    public function keepsValidIds(): void
     {
         $trace = Entries::trace();
 
@@ -35,7 +37,8 @@ final class TraceContextTest extends TestCase
     }
 
     #[DataProvider('invalidTraceIds')]
-    public function testRejectsTraceIdsW3cDoesNotAllow(string $traceId): void
+    #[Test]
+    public function rejectsTraceIdsW3cDoesNotAllow(string $traceId): void
     {
         $this->expectException(InvalidTraceContextException::class);
         $this->expectExceptionCode(LogCode::InvalidTraceId->value);
@@ -53,7 +56,8 @@ final class TraceContextTest extends TestCase
     }
 
     #[DataProvider('invalidSpanIds')]
-    public function testRejectsSpanIdsW3cDoesNotAllow(string $spanId): void
+    #[Test]
+    public function rejectsSpanIdsW3cDoesNotAllow(string $spanId): void
     {
         try {
             new TraceContext(traceId: Entries::TRACE_ID, spanId: $spanId);
@@ -72,7 +76,8 @@ final class TraceContextTest extends TestCase
         }
     }
 
-    public function testGenerateStartsATraceWithRandomIds(): void
+    #[Test]
+    public function generateStartsATraceWithRandomIds(): void
     {
         $first = TraceContext::generate();
         $second = TraceContext::generate();
@@ -84,7 +89,8 @@ final class TraceContextTest extends TestCase
         self::assertNotSame($first->spanId, $second->spanId);
     }
 
-    public function testATraceparentStartsAChildSpanInItsTrace(): void
+    #[Test]
+    public function aTraceparentStartsAChildSpanInItsTrace(): void
     {
         $trace = TraceContext::fromTraceparent(' 00-' . Entries::TRACE_ID . '-' . Entries::SPAN_ID . '-01 ');
 
@@ -95,7 +101,8 @@ final class TraceContextTest extends TestCase
         self::assertNotSame(Entries::SPAN_ID, $trace->spanId);
     }
 
-    public function testALaterVersionMayCarryMoreFields(): void
+    #[Test]
+    public function aLaterVersionMayCarryMoreFields(): void
     {
         $trace = TraceContext::fromTraceparent('cc-' . Entries::TRACE_ID . '-' . Entries::SPAN_ID . '-01-what-comes-next');
 
@@ -116,7 +123,8 @@ final class TraceContextTest extends TestCase
     }
 
     #[DataProvider('unusableTraceparents')]
-    public function testAnUnusableTraceparentGivesNull(string $header): void
+    #[Test]
+    public function anUnusableTraceparentGivesNull(string $header): void
     {
         self::assertNull(TraceContext::fromTraceparent($header));
     }

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Tests\Integration;
 
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /** StdoutSink writes to the process's own standard output and error, so it runs in a child PHP process. */
 final class StdoutSinkTest extends TestCase
 {
-    public function testWritesToStandardOutput(): void
+    #[Test]
+    public function writesToStandardOutput(): void
     {
         [$stdout, $stderr] = $this->child('$sink = new StdoutSink(); var_export($sink->write("out\n")); $sink->flush(); $sink->close(); $sink->write("again\n");');
 
@@ -17,7 +19,8 @@ final class StdoutSinkTest extends TestCase
         self::assertSame('', $stderr);
     }
 
-    public function testWritesToStandardErrorWhenAsked(): void
+    #[Test]
+    public function writesToStandardErrorWhenAsked(): void
     {
         [$stdout, $stderr] = $this->child('$sink = new StdoutSink(useStderr: true); $sink->write("err\n"); $sink->flush(); $sink->close();');
 
@@ -25,7 +28,8 @@ final class StdoutSinkTest extends TestCase
         self::assertSame("err\n", $stderr);
     }
 
-    public function testFlushAndCloseBeforeAnyWriteDoNothing(): void
+    #[Test]
+    public function flushAndCloseBeforeAnyWriteDoNothing(): void
     {
         [$stdout, $stderr] = $this->child('$sink = new StdoutSink(); $sink->flush(); $sink->close(); echo "done";');
 
