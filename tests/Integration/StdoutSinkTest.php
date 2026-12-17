@@ -36,7 +36,7 @@ final class StdoutSinkTest extends TestCase
     /** @return array{string, string} standard output and error of the child */
     private function child(string $code): array
     {
-        $script = 'require ' . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true) . '; use KaririCode\Logging\Sink\StdoutSink; ' . $code;
+        $script = 'require ' . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true) . '; use KaririCode\Logging\Core\Sink\StdoutSink; ' . $code;
         $process = proc_open([\PHP_BINARY, '-d', 'display_errors=stderr', '-r', $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
         $stdout = (string) stream_get_contents($pipes[1]);

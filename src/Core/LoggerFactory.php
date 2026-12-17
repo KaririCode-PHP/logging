@@ -8,7 +8,7 @@ use Closure;
 use KaririCode\Logging\Contract\LoggerFactory as LoggerFactoryContract;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\DeliveryException;
-use KaririCode\Logging\Sampler\AlwaysSampler;
+use KaririCode\Logging\Core\Sampler\AlwaysSampler;
 use KaririCode\Logging\ValueObject\ChannelConfig;
 use KaririCode\Logging\ValueObject\LogEntry;
 use Psr\Log\LoggerInterface;

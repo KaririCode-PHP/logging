@@ -6,6 +6,38 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [5.0.0] — 2026-12-16
+
+The folders of `src/` follow the project structure of the KaririCode
+Specification (§31). No behaviour changes: the moved classes keep their
+names and their code, and only their namespaces change.
+[UPGRADE.md](UPGRADE.md) maps them.
+
+### Changed
+
+- **Breaking:** only the roles of §31 stay at the top of `src/`
+  (`Contract`, `ValueObject`, `Core`, `Configuration`, `Exception`,
+  `Event`, `Integration`, `Provider`, plus `Enum` and `Attribute`); the
+  folders of the domain move under `Core/`. Update the imports:
+
+  | 4.x | 5.0 |
+  |---|---|
+  | `KaririCode\Logging\Formatter\` | `KaririCode\Logging\Core\Formatter\` |
+  | `KaririCode\Logging\Handler\` | `KaririCode\Logging\Core\Handler\` |
+  | `KaririCode\Logging\Processor\` | `KaririCode\Logging\Core\Processor\` |
+  | `KaririCode\Logging\Sampler\` | `KaririCode\Logging\Core\Sampler\` |
+  | `KaririCode\Logging\Sink\` | `KaririCode\Logging\Core\Sink\` |
+
+- The tests mirror the new folders.
+- The lock moves to kariricode/contract 2.16.0 and kariricode/exception
+  2.1.10.
+
+### Added
+
+- `tests/Conformance/ProjectStructureTest.php` keeps the folders of
+  `src/` and `tests/` to §31, and `NamedArgumentsTest.php` keeps the calls
+  to §30, on every run.
+
 ## [4.0.1] — 2026-12-16
 
 Declares KaririCode Specification 4.6.0. Nothing in the public API is

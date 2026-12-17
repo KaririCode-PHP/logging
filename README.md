@@ -56,7 +56,7 @@ never fails the code that logs, and no field can forge a record.
 - Samplers: per-level rates and an adaptive rate that follows volume;
   errors and exceptions are always kept.
 - Bridges: channels from configuration (`ConfigProvider` of
-  kariricode/contract), a contract `Processor\Pipeline` over the
+  kariricode/contract), a contract `Core\Processor\Pipeline` over the
   context, handler metrics for an observability system.
 - Coded exceptions (LOG 2900–2999); a failure callback for every entry
   a handler loses.
@@ -76,11 +76,11 @@ composer require kariricode/logging
 
 ```php
 use KaririCode\Logging\Core\ChannelLogger;
+use KaririCode\Logging\Core\Formatter\JsonFormatter;
+use KaririCode\Logging\Core\Handler\StreamHandler;
 use KaririCode\Logging\Enum\LogLevel;
-use KaririCode\Logging\Formatter\JsonFormatter;
-use KaririCode\Logging\Handler\StreamHandler;
-use KaririCode\Logging\Processor\{ExceptionProcessor, SanitizationProcessor, TraceContextProcessor};
-use KaririCode\Logging\Sink\StdoutSink;
+use KaririCode\Logging\Core\Processor\{ExceptionProcessor, SanitizationProcessor, TraceContextProcessor};
+use KaririCode\Logging\Core\Sink\StdoutSink;
 
 $logger = new ChannelLogger(
     channel: 'payments',
@@ -266,7 +266,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 50 public types tagged `@api` are covered: within 4.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 3 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 50 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 3 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Upgrading
 
