@@ -58,7 +58,7 @@ final class RotatingFileHandler implements Handler
         private readonly RotationPolicy $policy = new RotationPolicy(),
     ) {
         if ($basePath === '' || str_ends_with($basePath, '/')) {
-            throw ConfigurationException::invalidSetting('RotatingFileHandler', 'basePath must name a file, not be empty or end with "/"');
+            throw ConfigurationException::basePathInvalid();
         }
     }
 

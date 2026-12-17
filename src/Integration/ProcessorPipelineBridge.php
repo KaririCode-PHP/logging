@@ -53,7 +53,7 @@ final readonly class ProcessorPipelineBridge implements Processor
         $context = $this->pipeline->process($entry->context);
 
         if (!is_array($context)) {
-            throw ConfigurationException::invalidSetting('ProcessorPipelineBridge', 'the pipeline must return an array for the context');
+            throw ConfigurationException::pipelineContextNotAnArray();
         }
 
         return $entry->withReplacedContext($context);

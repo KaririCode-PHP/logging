@@ -9,11 +9,13 @@ use KaririCode\Logging\Core\Formatter\ContextNormalizer;
 use KaririCode\Logging\Core\Formatter\LineFormatter;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\ValueObject\LogEntry;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class LineFormatterTest extends TestCase
 {
-    public function testWritesOneLineForPeople(): void
+    #[Test]
+    public function writesOneLineForPeople(): void
     {
         self::assertSame(
             '[2026-11-28T13:14:15.123+00:00] app.ERROR: Paid {"order":42,"path":"/a"} {"pid":7}' . "\n",
@@ -21,12 +23,14 @@ final class LineFormatterTest extends TestCase
         );
     }
 
-    public function testWithoutContextOrExtraTheLineEndsAfterTheMessage(): void
+    #[Test]
+    public function withoutContextOrExtraTheLineEndsAfterTheMessage(): void
     {
         self::assertSame('[2026-11-28T13:14:15.123+00:00] app.INFO: Paid' . "\n", new LineFormatter()->format(Entries::at()));
     }
 
-    public function testExtraFieldsCanBeLeftOut(): void
+    #[Test]
+    public function extraFieldsCanBeLeftOut(): void
     {
         self::assertSame(
             '[2026-11-28T13:14:15.123+00:00] app.INFO: Paid {"a":1}' . "\n",
@@ -34,7 +38,8 @@ final class LineFormatterTest extends TestCase
         );
     }
 
-    public function testTheTraceIdClosesTheLine(): void
+    #[Test]
+    public function theTraceIdClosesTheLine(): void
     {
         self::assertSame(
             '[2026-11-28T13:14:15.123+00:00] app.INFO: Paid [trace:' . Entries::TRACE_ID . ']' . "\n",
@@ -42,7 +47,8 @@ final class LineFormatterTest extends TestCase
         );
     }
 
-    public function testAMessageCannotEndTheLineOrForgeTheNext(): void
+    #[Test]
+    public function aMessageCannotEndTheLineOrForgeTheNext(): void
     {
         $entry = new LogEntry(
             level: LogLevel::Info,
@@ -62,7 +68,8 @@ final class LineFormatterTest extends TestCase
         );
     }
 
-    public function testPlaceholdersAreFilledWhenAsked(): void
+    #[Test]
+    public function placeholdersAreFilledWhenAsked(): void
     {
         $entry = Entries::at(message: 'User {id} logged in', context: ['id' => 42]);
 
@@ -70,7 +77,8 @@ final class LineFormatterTest extends TestCase
         self::assertStringContainsString('app.INFO: User {id} logged in', new LineFormatter()->format($entry));
     }
 
-    public function testWhatJsonCannotEncodeIsReplacedByAMarker(): void
+    #[Test]
+    public function whatJsonCannotEncodeIsReplacedByAMarker(): void
     {
         $deep = 'bottom';
 
@@ -83,12 +91,14 @@ final class LineFormatterTest extends TestCase
         self::assertSame('[2026-11-28T13:14:15.123+00:00] app.INFO: Paid {"__encoding_error":"Maximum stack depth exceeded"}' . "\n", $line);
     }
 
-    public function testInvalidUtf8IsReplaced(): void
+    #[Test]
+    public function invalidUtf8IsReplaced(): void
     {
         self::assertStringContainsString("caf\u{FFFD} {\"k\":\"v\u{FFFD}\"}", new LineFormatter()->format(Entries::at(message: "caf\xE9", context: ['k' => "v\xFF"])));
     }
 
-    public function testABatchIsTheLinesInOrder(): void
+    #[Test]
+    public function aBatchIsTheLinesInOrder(): void
     {
         $formatter = new LineFormatter();
 

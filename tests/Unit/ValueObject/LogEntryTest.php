@@ -7,11 +7,13 @@ namespace KaririCode\Logging\Tests\Unit\ValueObject;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\ValueObject\LogEntry;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class LogEntryTest extends TestCase
 {
-    public function testNowStampsTheCurrentTimeInUtc(): void
+    #[Test]
+    public function nowStampsTheCurrentTimeInUtc(): void
     {
         $before = new \DateTimeImmutable();
         $entry = LogEntry::now(level: LogLevel::Notice, message: 'Started', channel: 'worker', context: ['job' => 7]);
@@ -28,7 +30,8 @@ final class LogEntryTest extends TestCase
         self::assertNull($entry->trace);
     }
 
-    public function testWithContextAddsKeysAndTheNewOnesWin(): void
+    #[Test]
+    public function withContextAddsKeysAndTheNewOnesWin(): void
     {
         $entry = Entries::at(context: ['a' => 1, 'b' => 2, 0 => 'zero'])->withTrace(Entries::trace());
         $merged = $entry->withContext(['b' => 3, 'c' => 4, 0 => 'replaced']);
@@ -42,7 +45,8 @@ final class LogEntryTest extends TestCase
         self::assertSame($entry->channel, $merged->channel);
     }
 
-    public function testReplacingContextAndExtra(): void
+    #[Test]
+    public function replacingContextAndExtra(): void
     {
         $entry = Entries::at(context: ['a' => 1], extra: ['x' => 1]);
 
@@ -52,7 +56,8 @@ final class LogEntryTest extends TestCase
         self::assertSame(['a' => 1], $entry->withReplacedExtra(['y' => 2])->context);
     }
 
-    public function testWithExtraAddsFieldsAndTheNewOnesWin(): void
+    #[Test]
+    public function withExtraAddsFieldsAndTheNewOnesWin(): void
     {
         $entry = Entries::at(context: ['a' => 1], extra: ['pid' => 1, 'host' => 'a']);
         $merged = $entry->withExtra(['host' => 'b', 'memory' => 2]);
@@ -62,7 +67,8 @@ final class LogEntryTest extends TestCase
         self::assertSame(['pid' => 1, 'host' => 'a'], $entry->extra);
     }
 
-    public function testWithTraceKeepsEverythingElse(): void
+    #[Test]
+    public function withTraceKeepsEverythingElse(): void
     {
         $entry = Entries::at(context: ['a' => 1], extra: ['x' => 2]);
         $traced = $entry->withTrace(Entries::trace());
@@ -77,7 +83,8 @@ final class LogEntryTest extends TestCase
         self::assertSame(LogLevel::Info, $traced->level);
     }
 
-    public function testPlaceholdersTakeTheContextValuesCastToString(): void
+    #[Test]
+    public function placeholdersTakeTheContextValuesCastToString(): void
     {
         $stringable = new class implements \Stringable {
             public function __toString(): string
@@ -99,7 +106,8 @@ final class LogEntryTest extends TestCase
         self::assertSame('ana paid 10 (1.5) for order #42: 1// {list} {missing}', $entry->interpolatedMessage());
     }
 
-    public function testAMessageWithoutContextIsReturnedAsIs(): void
+    #[Test]
+    public function aMessageWithoutContextIsReturnedAsIs(): void
     {
         self::assertSame('Paid {amount}', Entries::at(message: 'Paid {amount}')->interpolatedMessage());
     }

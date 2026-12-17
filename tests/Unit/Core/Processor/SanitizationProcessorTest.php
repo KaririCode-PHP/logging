@@ -7,6 +7,7 @@ namespace KaririCode\Logging\Tests\Unit\Core\Processor;
 use KaririCode\Logging\Core\Processor\SanitizationProcessor;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class SanitizationProcessorTest extends TestCase
@@ -25,7 +26,8 @@ final class SanitizationProcessorTest extends TestCase
     }
 
     #[DataProvider('sensitiveKeys')]
-    public function testRedactsSensitiveKeys(string $key): void
+    #[Test]
+    public function redactsSensitiveKeys(string $key): void
     {
         $entry = new SanitizationProcessor()->process(Entries::at(context: [$key => 'value', 'user' => 'ana']));
 
@@ -41,14 +43,16 @@ final class SanitizationProcessorTest extends TestCase
     }
 
     #[DataProvider('ordinaryKeys')]
-    public function testLeavesOrdinaryKeys(string $key): void
+    #[Test]
+    public function leavesOrdinaryKeys(string $key): void
     {
         $entry = Entries::at(context: [$key => 'value']);
 
         self::assertSame($entry, new SanitizationProcessor()->process($entry));
     }
 
-    public function testRedactsAtAnyDepthAndInExtraFields(): void
+    #[Test]
+    public function redactsAtAnyDepthAndInExtraFields(): void
     {
         $entry = new SanitizationProcessor()->process(Entries::at(
             context: ['request' => ['headers' => ['Authorization' => 'Bearer x', 'Accept' => 'json'], 'body' => ['card_number' => '4111']]],
@@ -59,14 +63,16 @@ final class SanitizationProcessorTest extends TestCase
         self::assertSame(['db' => ['dsn' => 'mysql://', 'password' => '***']], $entry->extra);
     }
 
-    public function testAWholeArrayUnderASensitiveKeyIsRedacted(): void
+    #[Test]
+    public function aWholeArrayUnderASensitiveKeyIsRedacted(): void
     {
         $entry = new SanitizationProcessor()->process(Entries::at(context: ['credentials' => ['user' => 'a', 'pass' => 'b']]));
 
         self::assertSame(['credentials' => '***'], $entry->context);
     }
 
-    public function testAdditionalFieldsAndTheMarkerAreConfigurable(): void
+    #[Test]
+    public function additionalFieldsAndTheMarkerAreConfigurable(): void
     {
         $processor = new SanitizationProcessor(additionalFields: ['IBAN', 'birth-date', '--'], redactionMarker: '[redacted]');
         $entry = $processor->process(Entries::at(context: ['iban' => 'x', 'customer_birth_date' => 'y', 'password' => 'z', 'name' => 'n', '-' => 'kept']));
@@ -74,7 +80,8 @@ final class SanitizationProcessorTest extends TestCase
         self::assertSame(['iban' => '[redacted]', 'customer_birth_date' => '[redacted]', 'password' => '[redacted]', 'name' => 'n', '-' => 'kept'], $entry->context);
     }
 
-    public function testOnlyTheChangedPartIsReplaced(): void
+    #[Test]
+    public function onlyTheChangedPartIsReplaced(): void
     {
         $entry = Entries::at(context: ['user' => 'ana'], extra: ['token' => 't'])->withTrace(Entries::trace());
         $processed = new SanitizationProcessor()->process($entry);
@@ -85,7 +92,8 @@ final class SanitizationProcessorTest extends TestCase
         self::assertSame($entry->timestamp, $processed->timestamp);
     }
 
-    public function testNestingDeeperThanThirtyTwoIsReplacedWhole(): void
+    #[Test]
+    public function nestingDeeperThanThirtyTwoIsReplacedWhole(): void
     {
         $deep = ['leaf' => 'value'];
 
@@ -103,7 +111,8 @@ final class SanitizationProcessorTest extends TestCase
         self::assertSame(['level' => '***'], $context);
     }
 
-    public function testNestingOfThirtyTwoIsStillInspected(): void
+    #[Test]
+    public function nestingOfThirtyTwoIsStillInspected(): void
     {
         $deep = ['leaf' => 'value'];
 
@@ -117,7 +126,8 @@ final class SanitizationProcessorTest extends TestCase
     }
 
 
-    public function testExtraFieldsHaveTheSameDepthLimit(): void
+    #[Test]
+    public function extraFieldsHaveTheSameDepthLimit(): void
     {
         $deep = ['leaf' => 'value'];
 

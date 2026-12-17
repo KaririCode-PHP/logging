@@ -127,6 +127,16 @@ failure.
 
 `DeliveryException` is never thrown at the caller (ADR-002).
 
+Each named constructor states one rule (ADR-008): 2923 has
+`channelsNotAMap()`, `defaultNotAChannel()`, `processorNotNamed()`,
+`processorFactoryInvalid()`, `definitionNotAMap()`, `settingNotAList()`,
+`settingNotAString()` and `settingNotAnInteger()`; 2990 has one per
+setting (`bufferSizeBelowOne()`, `streamModeInvalid()`,
+`sampleRateOutOfRange()`…), with the class in `$component`; 2911, 2920,
+2921, 2922, 2901 and 2902 no longer repeat the rejected name or number
+(E-047). The constructors of 5.0 that took a text or repeated a rejected
+value are deprecated until 6.0.0.
+
 ## 9. Sampling and Configuration
 
 - RateSampler: a rate per PSR-3 level name and a default, each 0.0–1.0;

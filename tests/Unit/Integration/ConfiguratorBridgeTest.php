@@ -22,6 +22,7 @@ use KaririCode\Logging\Core\Processor\TimestampProcessor;
 use KaririCode\Logging\Core\Processor\TraceContextProcessor;
 use KaririCode\Logging\Tests\Unit\Double\Temporary;
 use KaririCode\Logging\ValueObject\LogEntry;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class ConfiguratorBridgeTest extends TestCase
@@ -40,7 +41,8 @@ final class ConfiguratorBridgeTest extends TestCase
         Temporary::remove($this->directory);
     }
 
-    public function testBuildsARegistryFromTheLoggingNamespace(): void
+    #[Test]
+    public function buildsARegistryFromTheLoggingNamespace(): void
     {
         $registry = new ConfiguratorBridge()->registry([
             'default' => 'app',
@@ -62,7 +64,8 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertStringContainsString('audit.NOTICE: Role changed {"password":"***"}', (string) file_get_contents($this->directory . '/audit.log'));
     }
 
-    public function testWithoutDefaultUnknownNamesAreRejected(): void
+    #[Test]
+    public function withoutDefaultUnknownNamesAreRejected(): void
     {
         $registry = new ConfiguratorBridge()->registry(['channels' => ['app' => []]]);
 
@@ -72,12 +75,14 @@ final class ConfiguratorBridgeTest extends TestCase
         $registry->get('other');
     }
 
-    public function testAnEmptyNamespaceGivesAnEmptyRegistry(): void
+    #[Test]
+    public function anEmptyNamespaceGivesAnEmptyRegistry(): void
     {
         self::assertSame([], new ConfiguratorBridge()->registry([])->channels());
     }
 
-    public function testTheProviderDefaultsBuildALogger(): void
+    #[Test]
+    public function theProviderDefaultsBuildALogger(): void
     {
         $provider = new LoggingConfigProvider();
         $registry = new ConfiguratorBridge()->registry($provider->defaults());
@@ -88,7 +93,8 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertSame($registry->get('app'), $registry->get('anything'));
     }
 
-    public function testChannelReadsLevelHandlersAndProcessors(): void
+    #[Test]
+    public function channelReadsLevelHandlersAndProcessors(): void
     {
         $config = new ConfiguratorBridge()->channel('app', [
             'level' => 'warning',
@@ -120,7 +126,8 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertNull($config->sampler);
     }
 
-    public function testADefinitionWithoutSettingsLogsEverythingNowhere(): void
+    #[Test]
+    public function aDefinitionWithoutSettingsLogsEverythingNowhere(): void
     {
         $config = new ConfiguratorBridge()->channel('app', []);
 
@@ -129,7 +136,8 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertSame([], $config->processors);
     }
 
-    public function testRegisteredProcessorsAreBuiltByTheirFactoriesAndOverrideBuiltIns(): void
+    #[Test]
+    public function registeredProcessorsAreBuiltByTheirFactoriesAndOverrideBuiltIns(): void
     {
         $processor = new class implements Processor {
             #[\Override]
@@ -149,7 +157,8 @@ final class ConfiguratorBridgeTest extends TestCase
         $base->channel('app', ['processors' => ['request']]);
     }
 
-    public function testAFactoryMustReturnAProcessor(): void
+    #[Test]
+    public function aFactoryMustReturnAProcessor(): void
     {
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode(LogCode::InvalidDefinition->value);
@@ -158,7 +167,8 @@ final class ConfiguratorBridgeTest extends TestCase
         new ConfiguratorBridge()->withProcessor('broken', static fn(): string => 'not a processor')->channel('app', ['processors' => ['broken']]);
     }
 
-    public function testTheFailureCallbackReachesEveryLogger(): void
+    #[Test]
+    public function theFailureCallbackReachesEveryLogger(): void
     {
         $failures = [];
         $bridge = new ConfiguratorBridge(onFailure: static function (DeliveryException $failure) use (&$failures): void {
@@ -173,27 +183,33 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertSame([LogCode::EntryNotWritten, LogCode::EntryNotWritten], $failures);
     }
 
-    public function testUnknownNamesAreReported(): void
+    #[Test]
+    public function unknownNamesAreReported(): void
     {
         $cases = [
-            [['handlers' => [['type' => 'kafka']]], LogCode::UnknownHandlerType, 'unknown handler type "kafka"'],
-            [['handlers' => [['type' => 'stdout', 'formatter' => 'xml']]], LogCode::UnknownFormatter, 'unknown formatter "xml"'],
-            [['handlers' => [[]]], LogCode::UnknownHandlerType, 'unknown handler type ""'],
-            [['processors' => ['geo']], LogCode::UnknownProcessor, 'unknown processor "geo"'],
+            [['handlers' => [['type' => 'kafka']]], LogCode::UnknownHandlerType, 'Channel "app": unknown handler type;', 'kafka', 'type'],
+            [['handlers' => [['type' => 'stdout', 'formatter' => 'xml']]], LogCode::UnknownFormatter, 'Channel "app": unknown formatter;', 'xml', 'formatter'],
+            [['handlers' => [[]]], LogCode::UnknownHandlerType, 'Channel "app": unknown handler type;', '""', 'type'],
+            [['processors' => ['geo']], LogCode::UnknownProcessor, 'Channel "app": unknown processor;', 'geo', 'processors'],
         ];
 
-        foreach ($cases as [$definition, $code, $message]) {
+        foreach ($cases as [$definition, $code, $message, $rejected, $key]) {
             try {
                 new ConfiguratorBridge()->channel('app', $definition);
                 self::fail('expected ConfigurationException: ' . $message);
             } catch (ConfigurationException $e) {
                 self::assertSame($code, $e->errorCode);
                 self::assertStringContainsString($message, $e->getMessage());
+                // The rejected name stays out of the message; the channel and the key locate it (E-047; ADR-008).
+                self::assertStringNotContainsString($rejected, $e->getMessage());
+                self::assertSame('app', $e->channel);
+                self::assertSame($key, $e->key);
             }
         }
     }
 
-    public function testDefinitionsOfTheWrongShapeAreReported(): void
+    #[Test]
+    public function definitionsOfTheWrongShapeAreReported(): void
     {
         $cases = [
             [['level' => 3], '"level" must be a string'],
@@ -220,7 +236,8 @@ final class ConfiguratorBridgeTest extends TestCase
         }
     }
 
-    public function testTheNamespaceItselfMustHaveTheRightShape(): void
+    #[Test]
+    public function theNamespaceItselfMustHaveTheRightShape(): void
     {
         $cases = [
             [['channels' => 'app'], '"channels" must map names'],
@@ -240,26 +257,30 @@ final class ConfiguratorBridgeTest extends TestCase
         }
     }
 
-    public function testAnUnknownLevelNameIsALevelError(): void
+    #[Test]
+    public function anUnknownLevelNameIsALevelError(): void
     {
         $this->expectException(InvalidLevelException::class);
 
         new ConfiguratorBridge()->channel('app', ['level' => 'verbose']);
     }
 
-    public function testInvalidHandlerSettingsReachTheirOwnChecks(): void
+    #[Test]
+    public function invalidHandlerSettingsReachTheirOwnChecks(): void
     {
-        foreach ([['type' => 'rotating'], ['type' => 'socket']] as $handler) {
+        foreach ([[['type' => 'rotating'], 'RotatingFileHandler'], [['type' => 'socket'], 'SocketSink']] as [$handler, $component]) {
             try {
                 new ConfiguratorBridge()->channel('app', ['handlers' => [$handler]]);
                 self::fail('expected ConfigurationException');
             } catch (ConfigurationException $e) {
                 self::assertSame(LogCode::InvalidSetting, $e->errorCode);
+                self::assertSame($component, $e->component);
             }
         }
     }
 
-    public function testNumericChannelNamesAreNames(): void
+    #[Test]
+    public function numericChannelNamesAreNames(): void
     {
         $registry = new ConfiguratorBridge()->registry(['default' => '7', 'channels' => ['7' => [], 'app' => []]]);
 
@@ -267,7 +288,8 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertSame($registry->get('7'), $registry->get('unknown'));
     }
 
-    public function testARotatingHandlerKeepsThirtyFilesByDefault(): void
+    #[Test]
+    public function aRotatingHandlerKeepsThirtyFilesByDefault(): void
     {
         for ($day = 1; $day <= 31; ++$day) {
             touch(sprintf('%s/app-2026-10-%02d.log', $this->directory, $day));
@@ -282,14 +304,16 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertContains('app-2026-10-03.log', Temporary::listing($this->directory));
     }
 
-    public function testASocketHandlerWithoutAPortSuitsAUnixSocket(): void
+    #[Test]
+    public function aSocketHandlerWithoutAPortSuitsAUnixSocket(): void
     {
         $config = new ConfiguratorBridge()->channel('app', ['handlers' => [['type' => 'socket', 'host' => 'unix://' . $this->directory . '/log.sock']]]);
 
         self::assertCount(1, $config->handlers);
     }
 
-    public function testTheProviderDeclaresStandardErrorAsTheDefault(): void
+    #[Test]
+    public function theProviderDeclaresStandardErrorAsTheDefault(): void
     {
         self::assertSame(
             ['default' => 'app', 'channels' => ['app' => ['level' => 'debug', 'handlers' => [['type' => 'stderr', 'formatter' => 'json']], 'processors' => []]]],

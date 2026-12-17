@@ -30,5 +30,7 @@ Application ── PSR-3 ──► Logger ─── channel('audit') ──► C
 | [ADR-005](adr/ADR-005-records-that-cannot-be-forged.md) | Records that cannot be forged, files it does not own |
 | [ADR-006](adr/ADR-006-redaction-by-key-and-by-attribute.md) | Redaction by key name and by attribute |
 | [ADR-007](adr/ADR-007-bridges-on-contracts.md) | Bridges on kariricode/contract, configuration without class names |
+| [ADR-008](adr/ADR-008-specification-4.8.1-failures-and-a-log-lane.md) | Specification 4.8.1: one rule per named constructor, typed failure data, a log lane |
 | [SPEC-001](spec/SPEC-001-logging.md) | Component specification |
+| [QD-V480-COMPLIANCE](quality/QD-V480-COMPLIANCE.md) | Measured gate results of 5.1.0 against Specification 4.8.1 |
 | [QD-V433-COMPLIANCE](quality/QD-V433-COMPLIANCE.md) | Quality record against Spec V4.3.3 |

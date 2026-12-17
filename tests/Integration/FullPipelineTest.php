@@ -25,6 +25,7 @@ use KaririCode\Logging\Core\Sink\SocketSink;
 use KaririCode\Logging\Core\Sink\StreamSink;
 use KaririCode\Logging\Tests\Unit\Double\Temporary;
 use KaririCode\Logging\ValueObject\TraceContext;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /** Loggers built from the real handlers, formatters and sinks, writing to files and sockets. */
@@ -44,7 +45,8 @@ final class FullPipelineTest extends TestCase
         Temporary::remove($this->directory);
     }
 
-    public function testJsonLinesThroughEveryProcessor(): void
+    #[Test]
+    public function jsonLinesThroughEveryProcessor(): void
     {
         $trace = TraceContext::fromTraceparent('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01');
         $logger = new ChannelLogger(
@@ -85,7 +87,8 @@ final class FullPipelineTest extends TestCase
         self::assertSame(504, $second['context']['exception']['code']);
     }
 
-    public function testChannelsWriteToTheirOwnFiles(): void
+    #[Test]
+    public function channelsWriteToTheirOwnFiles(): void
     {
         $http = new ChannelLogger(channel: 'http', handlers: [new StreamHandler(sink: new StreamSink($this->directory . '/http.log'), formatter: new LineFormatter())]);
         $errors = new ChannelLogger(channel: 'errors', handlers: [new StreamHandler(sink: new StreamSink($this->directory . '/errors.log'), formatter: new LineFormatter())]);
@@ -102,7 +105,8 @@ final class FullPipelineTest extends TestCase
         self::assertStringContainsString('errors.CRITICAL: Database down', (string) file_get_contents($this->directory . '/errors.log'));
     }
 
-    public function testEntriesFallBackToAFileWhenTheCollectorIsDown(): void
+    #[Test]
+    public function entriesFallBackToAFileWhenTheCollectorIsDown(): void
     {
         $failures = [];
         $handler = new BufferedHandler(
@@ -125,7 +129,8 @@ final class FullPipelineTest extends TestCase
         self::assertSame([], $failures);
     }
 
-    public function testALineBreakInAMessageStaysInsideItsRecord(): void
+    #[Test]
+    public function aLineBreakInAMessageStaysInsideItsRecord(): void
     {
         $logger = new ChannelLogger(channel: 'app', handlers: [new StreamHandler(sink: new StreamSink($this->directory . '/app.log'), formatter: new LineFormatter(interpolate: true))]);
 
@@ -137,7 +142,8 @@ final class FullPipelineTest extends TestCase
         self::assertStringContainsString('Login failed for eve\r\nroot\n[2026-11-28T00:00:00.000+00:00] app.INFO: admin logged in', $content);
     }
 
-    public function testTheBridgeBuildsRotatingLogfmtFiles(): void
+    #[Test]
+    public function theBridgeBuildsRotatingLogfmtFiles(): void
     {
         $registry = new ConfiguratorBridge()->registry([
             'default' => 'app',

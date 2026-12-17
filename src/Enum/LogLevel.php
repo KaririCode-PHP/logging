@@ -59,7 +59,7 @@ enum LogLevel
             }
         }
 
-        throw InvalidLevelException::unknownLevel($level);
+        throw InvalidLevelException::levelUnknown();
     }
 
     public static function fromSeverityCode(int $code): self
@@ -70,7 +70,7 @@ enum LogLevel
             }
         }
 
-        throw InvalidLevelException::unknownSeverity($code);
+        throw InvalidLevelException::severityUnknown();
     }
 
     /** The RFC 5424 code: 0 for Emergency to 7 for Debug. */

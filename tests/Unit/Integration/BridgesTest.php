@@ -13,11 +13,13 @@ use KaririCode\Logging\Integration\ObservabilityBridge;
 use KaririCode\Logging\Integration\ProcessorPipelineBridge;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class BridgesTest extends TestCase
 {
-    public function testObservabilityBridgeCountsWhatTheHandlerWrites(): void
+    #[Test]
+    public function observabilityBridgeCountsWhatTheHandlerWrites(): void
     {
         $bridge = new ObservabilityBridge(new RecordingHandler());
 
@@ -35,7 +37,8 @@ final class BridgesTest extends TestCase
         self::assertLessThan(1_000.0, $metrics->totalWriteMs);
     }
 
-    public function testObservabilityBridgeCountsLostEntriesAndPassesExceptionsOn(): void
+    #[Test]
+    public function observabilityBridgeCountsLostEntriesAndPassesExceptionsOn(): void
     {
         $failing = new ObservabilityBridge(new RecordingHandler(result: false));
         $throwing = new ObservabilityBridge(new RecordingHandler(failure: new \RuntimeException('disk full')));
@@ -55,7 +58,8 @@ final class BridgesTest extends TestCase
         self::assertSame(1.0, $throwing->snapshot()->failureRate());
     }
 
-    public function testObservabilityBridgeTimesTheWrite(): void
+    #[Test]
+    public function observabilityBridgeTimesTheWrite(): void
     {
         $slow = new class implements \KaririCode\Logging\Contract\Handler {
             #[\Override]
@@ -86,7 +90,8 @@ final class BridgesTest extends TestCase
         self::assertGreaterThan(15.0, $bridge->snapshot()->averageWriteMs());
     }
 
-    public function testObservabilityBridgeResetsAndDelegates(): void
+    #[Test]
+    public function observabilityBridgeResetsAndDelegates(): void
     {
         $inner = new RecordingHandler(minimumLevel: LogLevel::Warning);
         $bridge = new ObservabilityBridge($inner);
@@ -103,7 +108,8 @@ final class BridgesTest extends TestCase
         self::assertSame(1, $inner->closed);
     }
 
-    public function testProcessorPipelineBridgeRunsAPipelineOverTheContext(): void
+    #[Test]
+    public function processorPipelineBridgeRunsAPipelineOverTheContext(): void
     {
         $pipeline = new class implements Pipeline {
             #[\Override]
@@ -126,7 +132,8 @@ final class BridgesTest extends TestCase
         self::assertSame($entry->trace, $processed->trace);
     }
 
-    public function testProcessorPipelineBridgeTakesASingleProcessor(): void
+    #[Test]
+    public function processorPipelineBridgeTakesASingleProcessor(): void
     {
         $processor = new class implements ValueProcessor {
             #[\Override]
@@ -139,7 +146,8 @@ final class BridgesTest extends TestCase
         self::assertSame(['replaced' => true], new ProcessorPipelineBridge($processor)->process(Entries::at(context: ['a' => 1]))->context);
     }
 
-    public function testAPipelineThatDoesNotReturnAnArrayIsAnError(): void
+    #[Test]
+    public function aPipelineThatDoesNotReturnAnArrayIsAnError(): void
     {
         $processor = new class implements ValueProcessor {
             #[\Override]
@@ -151,6 +159,7 @@ final class BridgesTest extends TestCase
 
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode(LogCode::InvalidSetting->value);
+        $this->expectExceptionMessage('Invalid ProcessorPipelineBridge setting');
 
         new ProcessorPipelineBridge($processor)->process(Entries::at());
     }

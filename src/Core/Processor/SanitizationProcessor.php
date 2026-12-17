@@ -87,7 +87,7 @@ final readonly class SanitizationProcessor implements Processor
     {
         $redacted = $fields;
 
-        /** @var mixed $value */
+        /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($fields as $key => $value) {
             if ($this->isSensitive((string) $key) || ($depth >= self::MAX_DEPTH && is_array($value))) {
                 $redacted[$key] = $this->redactionMarker;

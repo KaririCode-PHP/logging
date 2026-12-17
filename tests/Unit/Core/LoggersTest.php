@@ -16,11 +16,13 @@ use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Core\Sampler\RateSampler;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use KaririCode\Logging\ValueObject\ChannelConfig;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class LoggersTest extends TestCase
 {
-    public function testLoggerWritesToItsDefaultChannel(): void
+    #[Test]
+    public function loggerWritesToItsDefaultChannel(): void
     {
         $handler = new RecordingHandler();
         $logger = Logger::withHandler($handler, channel: 'web', minimumLevel: LogLevel::Notice);
@@ -33,7 +35,8 @@ final class LoggersTest extends TestCase
         self::assertSame(['n' => 1], $handler->entries[0]->context);
     }
 
-    public function testWithHandlerDefaults(): void
+    #[Test]
+    public function withHandlerDefaults(): void
     {
         $handler = new RecordingHandler();
         Logger::withHandler($handler)->debug('x');
@@ -41,7 +44,8 @@ final class LoggersTest extends TestCase
         self::assertSame('default', $handler->entries[0]->channel);
     }
 
-    public function testLoggerHandsOutRegisteredChannelsAndFallsBackToTheDefault(): void
+    #[Test]
+    public function loggerHandsOutRegisteredChannelsAndFallsBackToTheDefault(): void
     {
         $default = new ChannelLogger(channel: 'app', handlers: [new RecordingHandler()]);
         $audit = new ChannelLogger(channel: 'audit', handlers: [new RecordingHandler()]);
@@ -54,7 +58,8 @@ final class LoggersTest extends TestCase
         self::assertSame($default, new Logger($default)->channel('audit'), 'without a registry every name is the default');
     }
 
-    public function testLoggerCloseClosesEveryChannelLogger(): void
+    #[Test]
+    public function loggerCloseClosesEveryChannelLogger(): void
     {
         $defaultHandler = new RecordingHandler();
         $auditHandler = new RecordingHandler();
@@ -69,7 +74,8 @@ final class LoggersTest extends TestCase
         self::assertSame(1, $auditHandler->closed);
     }
 
-    public function testLoggerCloseWithoutRegistryOrChannelLoggers(): void
+    #[Test]
+    public function loggerCloseWithoutRegistryOrChannelLoggers(): void
     {
         $handler = new RecordingHandler();
         new Logger(new ChannelLogger(channel: 'app', handlers: [$handler]))->close();
@@ -78,7 +84,8 @@ final class LoggersTest extends TestCase
         self::assertSame(1, $handler->closed);
     }
 
-    public function testRegistryHoldsLoggersByName(): void
+    #[Test]
+    public function registryHoldsLoggersByName(): void
     {
         $registry = new ChannelRegistry();
         $first = new NullLogger();
@@ -95,7 +102,8 @@ final class LoggersTest extends TestCase
         self::assertSame(['http', '7'], $registry->channels());
     }
 
-    public function testRegistryFallsBackToItsDefaultLogger(): void
+    #[Test]
+    public function registryFallsBackToItsDefaultLogger(): void
     {
         $default = new NullLogger();
 
@@ -103,7 +111,8 @@ final class LoggersTest extends TestCase
         self::assertFalse(new ChannelRegistry($default)->has('anything'));
     }
 
-    public function testRegistryWithoutDefaultRejectsUnknownNames(): void
+    #[Test]
+    public function registryWithoutDefaultRejectsUnknownNames(): void
     {
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode(LogCode::UnknownChannel->value);
@@ -112,7 +121,8 @@ final class LoggersTest extends TestCase
         new ChannelRegistry()->get('audit');
     }
 
-    public function testFactoryBuildsEachChannelOnceFromItsConfiguration(): void
+    #[Test]
+    public function factoryBuildsEachChannelOnceFromItsConfiguration(): void
     {
         $handler = new RecordingHandler();
         $default = new RecordingHandler();
@@ -128,7 +138,8 @@ final class LoggersTest extends TestCase
         self::assertSame([], $default->entries, 'a channel with its own configuration does not use the default');
     }
 
-    public function testFactoryUsesTheDefaultConfigurationUnderTheAskedName(): void
+    #[Test]
+    public function factoryUsesTheDefaultConfigurationUnderTheAskedName(): void
     {
         $handler = new RecordingHandler();
         $factory = new LoggerFactory([new ChannelConfig(name: 'default', handlers: [$handler])]);
@@ -139,13 +150,15 @@ final class LoggersTest extends TestCase
         self::assertSame(['payments', 'default'], array_map(static fn($entry): string => $entry->channel, $handler->entries));
     }
 
-    public function testFactoryWithoutAConfigurationReturnsANullLogger(): void
+    #[Test]
+    public function factoryWithoutAConfigurationReturnsANullLogger(): void
     {
         self::assertInstanceOf(NullLogger::class, new LoggerFactory()->create('anything'));
         self::assertInstanceOf(NullLogger::class, new LoggerFactory([new ChannelConfig(name: 'http')])->create('cli'));
     }
 
-    public function testFactoryPassesTheSamplerAndTheFailureCallback(): void
+    #[Test]
+    public function factoryPassesTheSamplerAndTheFailureCallback(): void
     {
         $failures = [];
         $handler = new RecordingHandler(result: false);
@@ -163,7 +176,8 @@ final class LoggersTest extends TestCase
         self::assertSame([LogCode::EntryNotWritten], $failures);
     }
 
-    public function testFactoryRejectsAChannelConfiguredTwice(): void
+    #[Test]
+    public function factoryRejectsAChannelConfiguredTwice(): void
     {
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode(LogCode::DuplicateChannel->value);
@@ -171,7 +185,8 @@ final class LoggersTest extends TestCase
         new LoggerFactory([new ChannelConfig(name: 'http'), new ChannelConfig(name: 'cli'), new ChannelConfig(name: 'http')]);
     }
 
-    public function testNullLoggerAcceptsAnything(): void
+    #[Test]
+    public function nullLoggerAcceptsAnything(): void
     {
         $this->expectNotToPerformAssertions();
 

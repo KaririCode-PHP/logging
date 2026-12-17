@@ -12,6 +12,7 @@ use KaririCode\Logging\Core\Handler\RotatingFileHandler;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\Temporary;
 use KaririCode\Logging\ValueObject\RotationPolicy;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class RotatingFileHandlerTest extends TestCase
@@ -32,7 +33,8 @@ final class RotatingFileHandlerTest extends TestCase
         Temporary::remove($this->directory);
     }
 
-    public function testWritesToTheFileOfTheDay(): void
+    #[Test]
+    public function writesToTheFileOfTheDay(): void
     {
         $handler = $this->handler(maxFiles: 5);
 
@@ -48,7 +50,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertSame($this->directory . '/app-2026-11-28.log', $handler->currentPath());
     }
 
-    public function testStartsANewFileWhenTheDateChanges(): void
+    #[Test]
+    public function startsANewFileWhenTheDateChanges(): void
     {
         $handler = $this->handler(maxFiles: 5);
         $handler->handle(Entries::at(message: 'before midnight'));
@@ -62,7 +65,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertStringNotContainsString('after midnight', (string) file_get_contents($this->directory . '/app-2026-11-28.log'));
     }
 
-    public function testKeepsAtMostMaxFilesCountingTheCurrentOne(): void
+    #[Test]
+    public function keepsAtMostMaxFilesCountingTheCurrentOne(): void
     {
         foreach (['2026-11-20', '2026-11-25', '2026-11-21', '2026-11-27'] as $day) {
             touch($this->directory . "/app-{$day}.log");
@@ -75,7 +79,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertSame(['app-2026-11-25.log', 'app-2026-11-27.log', 'app-2026-11-28.log'], Temporary::listing($this->directory));
     }
 
-    public function testDeletesOnlyFilesItWrites(): void
+    #[Test]
+    public function deletesOnlyFilesItWrites(): void
     {
         $others = ['app-2026-11-01.txt', 'app-notadate.log', 'other-2026-11-01.log', 'app-2026-11-1.log', 'xapp-2026-11-01.log', 'app-2026-13-01.log'];
 
@@ -92,7 +97,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertSame($expected, Temporary::listing($this->directory));
     }
 
-    public function testZeroMaxFilesKeepsEveryFile(): void
+    #[Test]
+    public function zeroMaxFilesKeepsEveryFile(): void
     {
         foreach (['2026-01-01', '2026-02-01'] as $day) {
             touch($this->directory . "/app-{$day}.log");
@@ -105,7 +111,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertCount(3, Temporary::listing($this->directory));
     }
 
-    public function testTheCurrentFileIsKeptWhenItAlreadyExists(): void
+    #[Test]
+    public function theCurrentFileIsKeptWhenItAlreadyExists(): void
     {
         file_put_contents($this->directory . '/app-2026-11-28.log', "earlier\n");
         touch($this->directory . '/app-2026-11-27.log');
@@ -118,7 +125,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertStringStartsWith("earlier\n", (string) file_get_contents($this->directory . '/app-2026-11-28.log'));
     }
 
-    public function testCreatesTheDirectoryAndToleratesAMissingOneWhilePruning(): void
+    #[Test]
+    public function createsTheDirectoryAndToleratesAMissingOneWhilePruning(): void
     {
         $handler = new RotatingFileHandler(basePath: $this->directory . '/logs/app', policy: $this->policy(maxFiles: 2));
 
@@ -127,7 +135,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertSame(['app-2026-11-28.log'], Temporary::listing($this->directory . '/logs'));
     }
 
-    public function testCloseThenWriteReopensTheFile(): void
+    #[Test]
+    public function closeThenWriteReopensTheFile(): void
     {
         $handler = $this->handler(maxFiles: 5);
         $handler->handle(Entries::at(message: 'one'));
@@ -139,7 +148,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertSame(2, substr_count((string) file_get_contents($this->directory . '/app-2026-11-28.log'), "\n"));
     }
 
-    public function testEntriesBelowTheMinimumAreNotWritten(): void
+    #[Test]
+    public function entriesBelowTheMinimumAreNotWritten(): void
     {
         $handler = new RotatingFileHandler(basePath: $this->directory . '/app', minimumLevel: LogLevel::Error, policy: $this->policy(maxFiles: 5));
 
@@ -149,7 +159,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertSame([], Temporary::listing($this->directory));
     }
 
-    public function testJsonIsTheDefaultFormat(): void
+    #[Test]
+    public function jsonIsTheDefaultFormat(): void
     {
         $handler = new RotatingFileHandler(basePath: $this->directory . '/app', policy: $this->policy(maxFiles: 5));
         $handler->handle(Entries::at());
@@ -158,7 +169,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertStringStartsWith('{"timestamp":', (string) file_get_contents($this->directory . '/app-2026-11-28.log'));
     }
 
-    public function testRejectsABasePathThatNamesNoFile(): void
+    #[Test]
+    public function rejectsABasePathThatNamesNoFile(): void
     {
         foreach (['', $this->directory . '/'] as $basePath) {
             try {
@@ -166,11 +178,13 @@ final class RotatingFileHandlerTest extends TestCase
                 self::fail('expected ConfigurationException');
             } catch (ConfigurationException $e) {
                 self::assertSame(LogCode::InvalidSetting, $e->errorCode);
+                self::assertSame('RotatingFileHandler', $e->component);
             }
         }
     }
 
-    public function testTheOldestFilesGoFirstWhatEverTheirNamesSortLike(): void
+    #[Test]
+    public function theOldestFilesGoFirstWhatEverTheirNamesSortLike(): void
     {
         foreach (['25-11-2026', '30-11-2026', '01-12-2026'] as $day) {
             touch($this->directory . "/app-{$day}.log");
@@ -187,7 +201,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertSame(['app-01-12-2026.log', 'app-02-12-2026.log'], Temporary::listing($this->directory));
     }
 
-    public function testFewerFilesThanTheLimitAreAllKept(): void
+    #[Test]
+    public function fewerFilesThanTheLimitAreAllKept(): void
     {
         foreach (['2026-11-26', '2026-11-27'] as $day) {
             touch($this->directory . "/app-{$day}.log");
@@ -200,7 +215,8 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertSame(['app-2026-11-26.log', 'app-2026-11-27.log', 'app-2026-11-28.log'], Temporary::listing($this->directory));
     }
 
-    public function testPruningHappensWhenAFileStartsNotOnEveryWrite(): void
+    #[Test]
+    public function pruningHappensWhenAFileStartsNotOnEveryWrite(): void
     {
         $handler = $this->handler(maxFiles: 2);
         $handler->handle(Entries::at(message: 'first'));

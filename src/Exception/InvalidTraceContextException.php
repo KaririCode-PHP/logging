@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Exception;
 
+use KaririCode\Exception\ErrorCode;
 use KaririCode\Exception\ValidationException;
 
 // ── Exception: InvalidTraceContextException ──────────────────────────
@@ -40,12 +41,32 @@ use KaririCode\Exception\ValidationException;
  */
 final class InvalidTraceContextException extends ValidationException implements LoggingException
 {
+    /**
+     * @deprecated 5.1.0 Private in 6.0.0: build it through its named constructors (Specification 4.8.1 §8.4; ADR-008).
+     */
+    public function __construct(ErrorCode $errorCode, string $message, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: $errorCode, message: $message, previous: $previous);
+    }
+
     public static function traceId(): self
     {
         return new self(LogCode::InvalidTraceId, 'A trace ID must be 32 lowercase hexadecimal digits, not all zero (W3C Trace Context).');
     }
 
-    /** $field is "span" or "parent span". */
+    public static function spanIdInvalid(): self
+    {
+        return new self(LogCode::InvalidSpanId, 'A span ID must be 16 lowercase hexadecimal digits, not all zero (W3C Trace Context).');
+    }
+
+    public static function parentSpanIdInvalid(): self
+    {
+        return new self(LogCode::InvalidSpanId, 'A parent span ID must be 16 lowercase hexadecimal digits, not all zero (W3C Trace Context).');
+    }
+
+    /**
+     * @deprecated 5.1.0 Removed in 6.0.0: use spanIdInvalid() or parentSpanIdInvalid() (Specification 4.8.1 §8.4; ADR-008).
+     */
     public static function spanId(string $field): self
     {
         return new self(LogCode::InvalidSpanId, "A {$field} ID must be 16 lowercase hexadecimal digits, not all zero (W3C Trace Context).");

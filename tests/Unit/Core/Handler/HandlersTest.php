@@ -15,11 +15,13 @@ use KaririCode\Logging\Core\Handler\StreamHandler;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use KaririCode\Logging\Tests\Unit\Double\RecordingSink;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class HandlersTest extends TestCase
 {
-    public function testStreamHandlerFormatsAndWritesWhatItWants(): void
+    #[Test]
+    public function streamHandlerFormatsAndWritesWhatItWants(): void
     {
         $sink = new RecordingSink();
         $handler = new StreamHandler(sink: $sink, formatter: new LineFormatter(), minimumLevel: LogLevel::Warning);
@@ -31,7 +33,8 @@ final class HandlersTest extends TestCase
         self::assertSame(['[2026-11-28T13:14:15.123+00:00] app.ERROR: Paid' . "\n"], $sink->writes);
     }
 
-    public function testStreamHandlerReportsTheSinkResultAndWritesJsonByDefault(): void
+    #[Test]
+    public function streamHandlerReportsTheSinkResultAndWritesJsonByDefault(): void
     {
         $failing = new RecordingSink(result: false);
 
@@ -39,7 +42,8 @@ final class HandlersTest extends TestCase
         self::assertStringStartsWith('{"timestamp":', $failing->writes[0]);
     }
 
-    public function testStreamHandlerCloseFlushesAndClosesTheSink(): void
+    #[Test]
+    public function streamHandlerCloseFlushesAndClosesTheSink(): void
     {
         $sink = new RecordingSink();
         new StreamHandler(sink: $sink)->close();
@@ -48,7 +52,8 @@ final class HandlersTest extends TestCase
         self::assertSame(1, $sink->closes);
     }
 
-    public function testFilterHandlerPassesOnlyItsBand(): void
+    #[Test]
+    public function filterHandlerPassesOnlyItsBand(): void
     {
         $inner = new RecordingHandler();
         $filter = new FilterHandler(inner: $inner, minimumLevel: LogLevel::Info, maximumLevel: LogLevel::Warning);
@@ -62,7 +67,8 @@ final class HandlersTest extends TestCase
         self::assertTrue($filter->isHandling(Entries::at(level: LogLevel::Warning)));
     }
 
-    public function testFilterHandlerWithoutAMaximumPassesEverythingAboveTheMinimum(): void
+    #[Test]
+    public function filterHandlerWithoutAMaximumPassesEverythingAboveTheMinimum(): void
     {
         $inner = new RecordingHandler();
         $filter = new FilterHandler(inner: $inner, minimumLevel: LogLevel::Error);
@@ -75,7 +81,8 @@ final class HandlersTest extends TestCase
         self::assertTrue(new FilterHandler(inner: $inner)->isHandling(Entries::at(level: LogLevel::Debug)));
     }
 
-    public function testFilterHandlerAsksTheInnerHandlerAndReturnsItsResult(): void
+    #[Test]
+    public function filterHandlerAsksTheInnerHandlerAndReturnsItsResult(): void
     {
         $picky = new RecordingHandler(minimumLevel: LogLevel::Error);
         $failing = new RecordingHandler(result: false);
@@ -87,7 +94,8 @@ final class HandlersTest extends TestCase
         self::assertCount(1, $failing->entries);
     }
 
-    public function testFilterHandlerAcceptsASingleLevelBandAndRejectsAnEmptyOne(): void
+    #[Test]
+    public function filterHandlerAcceptsASingleLevelBandAndRejectsAnEmptyOne(): void
     {
         $inner = new RecordingHandler();
         $single = new FilterHandler(inner: $inner, minimumLevel: LogLevel::Notice, maximumLevel: LogLevel::Notice);
@@ -98,11 +106,13 @@ final class HandlersTest extends TestCase
 
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode(LogCode::InvalidSetting->value);
+        $this->expectExceptionMessage('Invalid FilterHandler setting');
 
         new FilterHandler(inner: $inner, minimumLevel: LogLevel::Warning, maximumLevel: LogLevel::Info);
     }
 
-    public function testFilterHandlerCloseClosesTheInnerHandler(): void
+    #[Test]
+    public function filterHandlerCloseClosesTheInnerHandler(): void
     {
         $inner = new RecordingHandler();
         new FilterHandler(inner: $inner)->close();
@@ -110,7 +120,8 @@ final class HandlersTest extends TestCase
         self::assertSame(1, $inner->closed);
     }
 
-    public function testFallbackHandlerUsesTheFallbackOnlyWhenThePrimaryLosesTheEntry(): void
+    #[Test]
+    public function fallbackHandlerUsesTheFallbackOnlyWhenThePrimaryLosesTheEntry(): void
     {
         $primary = new RecordingHandler();
         $fallback = new RecordingHandler();
@@ -120,7 +131,8 @@ final class HandlersTest extends TestCase
         self::assertSame([], $fallback->entries);
     }
 
-    public function testFallbackHandlerCatchesAFalsePrimary(): void
+    #[Test]
+    public function fallbackHandlerCatchesAFalsePrimary(): void
     {
         $fallback = new RecordingHandler();
 
@@ -128,7 +140,8 @@ final class HandlersTest extends TestCase
         self::assertCount(1, $fallback->entries);
     }
 
-    public function testFallbackHandlerCatchesAThrowingPrimary(): void
+    #[Test]
+    public function fallbackHandlerCatchesAThrowingPrimary(): void
     {
         $fallback = new RecordingHandler();
         $primary = new RecordingHandler(failure: new \RuntimeException('collector down'));
@@ -137,7 +150,8 @@ final class HandlersTest extends TestCase
         self::assertCount(1, $fallback->entries);
     }
 
-    public function testFallbackHandlerSkipsAPrimaryThatDoesNotWantTheEntry(): void
+    #[Test]
+    public function fallbackHandlerSkipsAPrimaryThatDoesNotWantTheEntry(): void
     {
         $primary = new RecordingHandler(minimumLevel: LogLevel::Error);
         $fallback = new RecordingHandler();
@@ -147,7 +161,8 @@ final class HandlersTest extends TestCase
         self::assertCount(1, $fallback->entries);
     }
 
-    public function testFallbackHandlerLosesTheEntryWhenBothFail(): void
+    #[Test]
+    public function fallbackHandlerLosesTheEntryWhenBothFail(): void
     {
         $unwilling = new RecordingHandler(minimumLevel: LogLevel::Error);
 
@@ -156,7 +171,8 @@ final class HandlersTest extends TestCase
         self::assertSame([], $unwilling->entries);
     }
 
-    public function testFallbackHandlerWantsWhatEitherWantsAndClosesBoth(): void
+    #[Test]
+    public function fallbackHandlerWantsWhatEitherWantsAndClosesBoth(): void
     {
         $primary = new RecordingHandler(minimumLevel: LogLevel::Error);
         $fallback = new RecordingHandler(minimumLevel: LogLevel::Warning);
@@ -171,7 +187,8 @@ final class HandlersTest extends TestCase
         self::assertSame(1, $fallback->closed);
     }
 
-    public function testNullHandlerAcceptsEverythingAndWritesNothing(): void
+    #[Test]
+    public function nullHandlerAcceptsEverythingAndWritesNothing(): void
     {
         $handler = new NullHandler();
 
