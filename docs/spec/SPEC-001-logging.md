@@ -18,14 +18,14 @@ src/
 ├── Attribute/     SensitiveField
 ├── Contract/      7 interfaces: Formatter, Handler, Processor, Sampler, Sink, ChannelRegistry, LoggerFactory
 ├── Core/          ChannelLogger, Logger, ChannelRegistry, LoggerFactory, NullLogger
+│   ├── Formatter/ JsonFormatter, LineFormatter, LogfmtFormatter, ContextNormalizer; Escaper and StackFrame (internal)
+│   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler
+│   ├── Processor/ TraceContext, Timestamp, Host, Memory, Exception, Sanitization
+│   ├── Sampler/   AlwaysSampler, RateSampler, AdaptiveSampler
+│   └── Sink/      StreamSink, SocketSink, StdoutSink, NullSink; StreamWriter (internal)
 ├── Enum/          LogLevel (pure)
 ├── Exception/     LogCode, the marker LoggingException and four final exceptions
-├── Formatter/     JsonFormatter, LineFormatter, LogfmtFormatter, ContextNormalizer; Escaper and StackFrame (internal)
-├── Handler/       StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler
 ├── Integration/   ConfiguratorBridge, LoggingConfigProvider, ObservabilityBridge, ProcessorPipelineBridge
-├── Processor/     TraceContext, Timestamp, Host, Memory, Exception, Sanitization
-├── Sampler/       AlwaysSampler, RateSampler, AdaptiveSampler
-├── Sink/          StreamSink, SocketSink, StdoutSink, NullSink; StreamWriter (internal)
 └── ValueObject/   LogEntry, TraceContext, ChannelConfig, RotationPolicy, HandlerMetrics
 ```
 
@@ -33,11 +33,11 @@ src/
 
 | Contract | Method | Implementations |
 |---|---|---|
-| Handler | `handle(LogEntry): bool`, `isHandling(LogEntry): bool`, `close()` | the six handlers, ObservabilityBridge |
-| Formatter | `format(LogEntry): string`, `formatBatch(list<LogEntry>): string` | Json, Line, Logfmt |
-| Processor | `process(LogEntry): LogEntry` | the six processors, ProcessorPipelineBridge |
-| Sampler | `shouldSample(LogEntry): bool` | Always, Rate, Adaptive |
-| Sink | `write(string): bool`, `flush()`, `close()` | Stream, Socket, Stdout, Null |
+| Core\Handler | `handle(LogEntry): bool`, `isHandling(LogEntry): bool`, `close()` | the six handlers, ObservabilityBridge |
+| Core\Formatter | `format(LogEntry): string`, `formatBatch(list<LogEntry>): string` | Json, Line, Logfmt |
+| Core\Processor | `process(LogEntry): LogEntry` | the six processors, ProcessorPipelineBridge |
+| Core\Sampler | `shouldSample(LogEntry): bool` | Always, Rate, Adaptive |
+| Core\Sink | `write(string): bool`, `flush()`, `close()` | Stream, Socket, Stdout, Null |
 | ChannelRegistry | `register()`, `get()`, `has()`, `channels()` | ChannelRegistry |
 | LoggerFactory | `create(string): LoggerInterface` | LoggerFactory |
 
@@ -160,12 +160,12 @@ failure.
 | src/Core | 5 |
 | src/Enum | 1 |
 | src/Exception | 6 |
-| src/Formatter | 6 |
-| src/Handler | 6 |
+| src/Core/Formatter | 6 |
+| src/Core/Handler | 6 |
 | src/Integration | 4 |
-| src/Processor | 6 |
-| src/Sampler | 3 |
-| src/Sink | 5 |
+| src/Core/Processor | 6 |
+| src/Core/Sampler | 3 |
+| src/Core/Sink | 5 |
 | src/ValueObject | 5 |
 | tests/Unit | 29, of which 6 are doubles |
 | tests/Integration | 2 |

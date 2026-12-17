@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Logging\Tests\Unit\Core\Formatter;
+
+use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
+use KaririCode\Logging\Tests\Unit\Double\Entries;
+use PHPUnit\Framework\TestCase;
+
+final class LogfmtFormatterTest extends TestCase
+{
+    private const string PREFIX = 'ts=2026-11-28T13:14:15.123+00:00 level=info channel=app ';
+
+    public function testWritesKeyValuePairs(): void
+    {
+        self::assertSame(
+            'ts=2026-11-28T13:14:15.123+00:00 level=debug channel=app msg=Paid order=42' . "\n",
+            new LogfmtFormatter()->format(Entries::at(level: LogLevel::Debug, context: ['order' => 42])),
+        );
+    }
+
+    public function testValuesAreQuotedWhenTheyMustBe(): void
+    {
+        $line = new LogfmtFormatter()->format(Entries::at(message: 'User logged in', context: [
+            'empty' => '',
+            'equals' => 'a=b',
+            'quote' => 'say "hi"',
+            'backslash' => 'C:\temp',
+            'unicode' => 'José',
+            'tab' => "a\tb",
+            'plain' => 'x-1_y.z:/@+!',
+        ]));
+
+        self::assertSame(
+            self::PREFIX . 'msg="User logged in" empty="" equals="a=b" quote="say \"hi\"" backslash="C:\\\\temp" unicode="José" tab="a\tb" plain=x-1_y.z:/@+!' . "\n",
+            $line,
+        );
+    }
+
+    public function testALineBreakInAValueCannotStartAForgedRecord(): void
+    {
+        $line = new LogfmtFormatter()->format(Entries::at(message: "paid\nts=2026 level=emergency msg=forged \u{202E}"));
+
+        self::assertSame(1, substr_count($line, "\n"));
+        self::assertSame(self::PREFIX . 'msg="paid\nts=2026 level=emergency msg=forged \u202e"' . "\n", $line);
+    }
+
+    public function testScalarsAreWrittenAsText(): void
+    {
+        self::assertSame(
+            self::PREFIX . 'msg=Paid yes=true no=false nothing="" int=-3 float=1.5 whole=2' . "\n",
+            new LogfmtFormatter()->format(Entries::at(context: ['yes' => true, 'no' => false, 'nothing' => null, 'int' => -3, 'float' => 1.5, 'whole' => 2.0])),
+        );
+    }
+
+    public function testMapsBecomeDottedKeysAndListsJson(): void
+    {
+        self::assertSame(
+            self::PREFIX . 'msg=Paid user.id=7 user.address.city=Crato tags="[\"a\",\"b\"]" none=[]' . "\n",
+            new LogfmtFormatter()->format(Entries::at(context: ['user' => ['id' => 7, 'address' => ['city' => 'Crato']], 'tags' => ['a', 'b'], 'none' => []])),
+        );
+    }
+
+    public function testContextCannotReplaceTheRecordFields(): void
+    {
+        $line = new LogfmtFormatter()->format(
+            Entries::at(context: ['level' => 'emergency', 'msg' => 'forged', 'ts' => 'x', 'channel' => 'y', 'trace_id' => 'z'], extra: ['level' => 'alert', 'pid' => 7])
+                ->withTrace(Entries::trace()),
+        );
+
+        self::assertSame(
+            self::PREFIX . 'msg=Paid trace_id=' . Entries::TRACE_ID . ' span_id=' . Entries::SPAN_ID
+            . ' context.level=emergency context.msg=forged context.ts=x context.channel=y context.trace_id=z extra.level=alert pid=7' . "\n",
+            $line,
+        );
+    }
+
+    public function testExtraFieldsFollowTheContext(): void
+    {
+        self::assertSame(
+            self::PREFIX . 'msg=Paid order=1 extra.order=2 host=web' . "\n",
+            new LogfmtFormatter()->format(Entries::at(context: ['order' => 1], extra: ['order' => 2, 'host' => 'web'])),
+        );
+    }
+
+    public function testKeysKeepOnlySafeCharacters(): void
+    {
+        self::assertSame(
+            self::PREFIX . 'msg=Paid user_name=ana a_b_c=1 _=empty 0=zero' . "\n",
+            new LogfmtFormatter()->format(Entries::at(context: ['user name' => 'ana', "a=b\nc" => 1, '' => 'empty', 0 => 'zero'])),
+        );
+    }
+
+    public function testABatchIsTheLinesInOrder(): void
+    {
+        $formatter = new LogfmtFormatter();
+
+        self::assertSame(
+            $formatter->format(Entries::at(message: 'one')) . $formatter->format(Entries::at(message: 'two')),
+            $formatter->formatBatch([Entries::at(message: 'one'), Entries::at(message: 'two')]),
+        );
+    }
+}

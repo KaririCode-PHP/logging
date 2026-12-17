@@ -1,5 +1,19 @@
 # Upgrading kariricode/logging
 
+## From 4.x to 5.0
+
+5.0 moves the folders of `src/` to the project structure of the
+KaririCode Specification (§31). The classes keep their names and their
+behaviour; only the imports change:
+
+| 4.x | 5.0 |
+|---|---|
+| `KaririCode\Logging\Formatter\` | `KaririCode\Logging\Core\Formatter\` |
+| `KaririCode\Logging\Handler\` | `KaririCode\Logging\Core\Handler\` |
+| `KaririCode\Logging\Processor\` | `KaririCode\Logging\Core\Processor\` |
+| `KaririCode\Logging\Sampler\` | `KaririCode\Logging\Core\Sampler\` |
+| `KaririCode\Logging\Sink\` | `KaririCode\Logging\Core\Sink\` |
+
 ## From 1.x to 4.0
 
 4.0 is a different package under the same name: an immutable entry

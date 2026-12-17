@@ -13,7 +13,7 @@ use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\Exception\LogCode;
-use KaririCode\Logging\Sampler\RateSampler;
+use KaririCode\Logging\Core\Sampler\RateSampler;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use KaririCode\Logging\ValueObject\ChannelConfig;
 use PHPUnit\Framework\TestCase;

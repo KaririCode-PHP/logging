@@ -12,7 +12,7 @@ use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\Exception\InvalidLevelException;
-use KaririCode\Logging\Sampler\AlwaysSampler;
+use KaririCode\Logging\Core\Sampler\AlwaysSampler;
 use KaririCode\Logging\ValueObject\LogEntry;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LoggerTrait;
