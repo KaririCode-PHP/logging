@@ -103,7 +103,7 @@
             "error-code-range": "LOG 2900–2999"
         },
         "branch-alias": {
-            "dev-main": "4.x-dev"
+            "dev-main": "5.x-dev"
         }
     }
 }
