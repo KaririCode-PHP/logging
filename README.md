@@ -218,6 +218,49 @@ Handler types: stream, rotating, stdout, stderr, socket, null;
 formatters: json, line, logfmt; processors by name — configuration never
 names classes to instantiate.
 
+### With kariricode/observability
+
+The two packages meet through PSR-3, the W3C `traceparent` string and
+callbacks, never through each other's classes (Specification §31):
+kariricode/observability 6.0 gives the trace of the active span to
+`TraceContextProcessor`, writes its own entries through this logger with
+`logging.application_logger`, and reads the figures of `ObservabilityBridge` as
+gauges.
+
+```php
+// illustrative — $tracer, $registry and $container come from kariricode/observability and your application
+use KaririCode\Logging\Core\ChannelLogger;
+use KaririCode\Logging\Core\Processor\TraceContextProcessor;
+use KaririCode\Logging\Integration\ObservabilityBridge;
+use KaririCode\Logging\ValueObject\TraceContext;
+use KaririCode\Observability\Integration\CurrentTraceparent;
+use KaririCode\Observability\Integration\ObservableGauges;
+use KaririCode\Observability\Provider\ObservabilityServiceProvider;
+use Psr\Log\LoggerInterface;
+
+$traceparent = new CurrentTraceparent($tracer);
+$metered = new ObservabilityBridge($fileHandler);
+$logger = new ChannelLogger(
+    channel: 'app',
+    handlers: [$metered],
+    processors: [new TraceContextProcessor(
+        traceProvider: static fn (): ?TraceContext => ($header = $traceparent()) === null ? null : TraceContext::fromTraceparent($header),
+        generateIfMissing: false,
+    )],
+);
+
+$container->instance(LoggerInterface::class, $logger);
+new ObservabilityServiceProvider(['logging' => ['application_logger' => true]])->register($container);
+
+$metrics = new ObservableGauges($registry, [
+    'log_entries_total' => static fn (): int => $metered->snapshot()->entriesTotal,
+    'log_entries_failed' => static fn (): int => $metered->snapshot()->entriesFailed,
+]);
+```
+
+With `generateIfMissing: false`, an entry written outside a span carries no
+trace instead of an invented one.
+
 ## Limits
 
 - Logging never fails the caller: a broken destination loses entries, not requests, and the loss reaches only the failure callback, if one is given ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
