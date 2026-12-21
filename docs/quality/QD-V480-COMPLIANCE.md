@@ -1,11 +1,11 @@
 # QD-V480-COMPLIANCE: kariricode/logging
 
 Quality record against KaririCode Specification 4.8.1 (§29.4), written from
-measured runs: the CI run of `main` at `6926fdb5d03e3ebc5cdbba7de6e3473b74fa5495`
-(2026-12-17), [run 50170513010](https://github.com/KaririCode-PHP/logging/actions/runs/50170513010), on PHP 8.4.29 with
+measured runs: the CI run of `main` at `9317e31a13cf98bbd07025746d6efd19a19e551f`
+(2026-12-21), [run 50887500773](https://github.com/KaririCode-PHP/logging/actions/runs/50887500773), on PHP 8.4.29 with
 KaririCode Devkit 1.9.0 (`kcode.phar`, SHA-256
 `a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b`) and the
-tools locked in `devkit.lock`. The component version is 5.1.0, released from this revision.
+tools locked in `devkit.lock`. The component version is 5.1.1, released from this revision.
 
 **Status: PASS** — every §29.1 check that applies ran and passed.
 
@@ -15,17 +15,17 @@ tools locked in `devkit.lock`. The component version is 5.1.0, released from thi
 
 | Check | Command | Budget | Measured | Result |
 |---|---|---|---|---|
-| Code style | `composer cs-check` | 0 files to fix, @PER-CS3x0 | Found 0 of 92 files to fix | pass |
+| Code style | `composer cs-check` | 0 files to fix, @PER-CS3x0 | Found 0 of 93 files to fix | pass |
 | Static analysis | `composer phpstan` | level max, 0 errors, no baseline | no errors | pass |
 | Type coverage | `composer psalm` | error level 1, 0 errors, no baseline | no errors | pass |
 | Complexity | `composer complexity` | §13 budgets | 250 methods within the §13 budgets of the Specification 4.8.0; 0 accepted breaches | pass |
-| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 55 file(s) in 71 ms, 0 finding(s), 0 accepted by the baseline | pass |
+| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 55 file(s) in 74 ms, 0 finding(s), 0 accepted by the baseline | pass |
 | Instruction counts | `composer perf-cachegrind` | every lane within 1% of the baseline (§13.4) | logging-log 111,435,652 (opcache) and 90,731,200 (jit) instructions per steady pass, PHP 8.4.28, within 0.01% of the baseline in two runs with `opcache.file_update_protection=0`; 5.0.0 counts the same within the 0.03% that the clock and the random trace IDs move a run (local run; ADR-008) | pass |
-| Unit tests | `composer test` | every suite passes; failOn* set | 422 tests, 4827 assertions | pass |
+| Unit tests | `composer test` | every suite passes; failOn* set | 428 tests, 4866 assertions | pass |
 | Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 96%, mutation code coverage 100%, 45 escaped | pass |
 | Security | `composer security` | no advisory; secret scan clean | no advisory, secret-scan: 0 finding(s) | pass |
 | Specification | `kcode spec:check` | 0 failed | passed (7 passed, 1 warning(s), 0 failed, 0 incomplete) | pass |
-| Examples (§17.3) | `kcode docs:examples:run` | 0 failed | 4 examples: 2 passed, 0 failed, 2 illustrative not run. | pass |
+| Examples (§17.3) | `kcode docs:examples:run` | 0 failed | 5 examples: 2 passed, 0 failed, 3 illustrative not run. | pass |
 
 PHPStan and Psalm run without a baseline, and the `perf:audit` baseline is empty.
 
