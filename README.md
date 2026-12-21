@@ -130,6 +130,25 @@ A processor that throws is skipped, a sampler that throws keeps the
 entry, a handler that throws or does not write loses the entry for that
 handler only — and each case reaches `onFailure`, if given.
 
+### From kariricode/configurator
+
+`LoggingConfigProvider` declares the `logging` namespace and its defaults; the
+configurator layers files, environment overlays and overrides above them, and
+`(new ConfiguratorBridge())->registry($config->get('logging'))` builds the
+result. The configurator merges maps key by key and replaces lists whole, so:
+
+- choosing another `default` keeps the `app` channel the defaults declare;
+- a channel's `handlers` or `processors` list replaces the inherited list
+  instead of adding to it;
+- a channel map such as `['level' => 'warning']` changes that key and keeps
+  the others.
+
+An absent setting takes the provider default. A `null` default passes the
+configurator schema (SPEC-CONFIGURATOR §4) and leaves the registry without a
+default channel, so an unlisted name is refused (`LogCode::UnknownChannel`).
+A wrong type is refused by the schema for `default` and `channels`, and by
+the bridge inside a channel (`ConfigurationException`).
+
 ## Processors
 
 | Processor | Adds or changes |

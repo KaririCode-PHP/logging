@@ -6,6 +6,10 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Tests through the real entry, kariricode/configurator → `LoggingConfigProvider` → `ConfiguratorBridge` (`tests/Integration/ConfiguratorEntryTest.php`): another default channel keeps the inherited `app` channel, handler lists are replaced whole, channel maps merge key by key, and absent, null and wrongly typed settings behave as the README now documents. No runtime change; `kariricode/configurator` joins `require-dev`.
+
 ## [5.1.0] — 2026-12-17
 
 Conformance with KaririCode Specification 4.8.1 (ADR-008). Nothing a 5.0
