@@ -6,9 +6,21 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [5.1.1] — 2026-12-21
+
 ### Added
 
 - Tests through the real entry, kariricode/configurator → `LoggingConfigProvider` → `ConfiguratorBridge` (`tests/Integration/ConfiguratorEntryTest.php`): another default channel keeps the inherited `app` channel, handler lists are replaced whole, channel maps merge key by key, and absent, null and wrongly typed settings behave as the README now documents. No runtime change; `kariricode/configurator` joins `require-dev`.
+
+### Changed
+
+- SECURITY.md: private vulnerability reports go to security@kariricode.org,
+  and a "Policy boundaries" section states what the policy covers.
+  Documentation only; no runtime changes.
+- README: a section on kariricode/observability 6.0, which meets this
+  logger through PSR-3, the W3C `traceparent` string and callbacks (the
+  trace of the active span, the application logger, gauges).
+  Documentation only.
 
 ## [5.1.0] — 2026-12-17
 
