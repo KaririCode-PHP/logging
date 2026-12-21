@@ -106,5 +106,8 @@
         "branch-alias": {
             "dev-main": "5.x-dev"
         }
+    },
+    "require-dev": {
+        "kariricode/configurator": "^6.0.1"
     }
 }
