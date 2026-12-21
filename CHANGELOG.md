@@ -6,6 +6,19 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- `ConfiguratorBridge` redacts secrets on every channel ([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
+  Before, a channel whose configuration did not name `sanitize`, the default
+  channel of `LoggingConfigProvider` included, wrote passwords, tokens and
+  `Authorization` headers in clear (CWE-532; Specification §23.7). A
+  `SanitizationProcessor` now runs last unless the processors already have one.
+  A field with a sensitive name that a log reader depended on now reads `***`;
+  a channel that must write raw values is built with `ChannelLogger`.
+- `ContextNormalizer` writes `***` for a public property with a sensitive name
+  (`password`, `apiKey`), as it already did for one marked `#[SensitiveField]`.
+  Before, an object in the context, such as a connection configuration, showed it.
+
 ## [5.1.1] — 2026-12-21
 
 ### Added

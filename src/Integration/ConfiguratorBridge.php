@@ -55,6 +55,11 @@ use KaririCode\Logging\ValueObject\RotationPolicy;
  * withProcessor(). Configuration names processors; it never names classes
  * to instantiate (ADR-007).
  *
+ * Every channel redacts secrets, whether its processors name `sanitize` or
+ * not (ADR-009): without it, a SanitizationProcessor runs last. Name it to
+ * choose its place, or register another under that name; a channel that must
+ * write raw values is built in code, with ChannelLogger.
+ *
  * Preconditions: every key holds the type shown; ConfigurationException
  * (or InvalidLevelException for a level name) otherwise, while loggers are
  * built.
@@ -158,6 +163,7 @@ final readonly class ConfiguratorBridge
     public function channel(string $name, array $definition): ChannelConfig
     {
         $level = LogLevel::fromPsr3String(self::text(definition: $definition, key: 'level', default: 'debug', channel: $name));
+        $names = self::items(definition: $definition, key: 'processors', channel: $name);
         $handlers = [];
         $processors = [];
 
@@ -167,11 +173,26 @@ final readonly class ConfiguratorBridge
         }
 
         /** @var mixed $processor Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
-        foreach (self::items(definition: $definition, key: 'processors', channel: $name) as $processor) {
+        foreach ($names as $processor) {
             $processors[] = $this->processor($processor, $name);
         }
 
-        return new ChannelConfig(name: $name, minimumLevel: $level, handlers: $handlers, processors: $processors);
+        return new ChannelConfig(name: $name, minimumLevel: $level, handlers: $handlers, processors: self::redacting($processors, in_array(needle: 'sanitize', haystack: $names, strict: true)));
+    }
+
+    /**
+     * The processors with redaction among them: last when the configuration
+     * names none, so it also sees the fields the others add (ADR-009).
+     *
+     * @param list<Processor> $processors
+     *
+     * @return list<Processor>
+     */
+    private static function redacting(array $processors, bool $named): array
+    {
+        $redacts = $named || array_any($processors, static fn(Processor $processor): bool => $processor instanceof SanitizationProcessor);
+
+        return $redacts ? $processors : [...$processors, new SanitizationProcessor()];
     }
 
     /** @param array<array-key, mixed> $definition */

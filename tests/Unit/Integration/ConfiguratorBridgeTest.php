@@ -22,6 +22,7 @@ use KaririCode\Logging\Core\Processor\TimestampProcessor;
 use KaririCode\Logging\Core\Processor\TraceContextProcessor;
 use KaririCode\Logging\Tests\Unit\Double\Temporary;
 use KaririCode\Logging\ValueObject\LogEntry;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -133,7 +134,7 @@ final class ConfiguratorBridgeTest extends TestCase
 
         self::assertSame(LogLevel::Debug, $config->minimumLevel);
         self::assertSame([], $config->handlers);
-        self::assertSame([], $config->processors);
+        self::assertEquals([new SanitizationProcessor()], $config->processors);
     }
 
     #[Test]
@@ -149,7 +150,8 @@ final class ConfiguratorBridgeTest extends TestCase
         $base = new ConfiguratorBridge();
         $bridge = $base->withProcessor('request', static fn(): Processor => $processor)->withProcessor('host', static fn(): Processor => $processor);
 
-        self::assertSame([$processor, $processor], $bridge->channel('app', ['processors' => ['request', 'host']])->processors);
+        self::assertEquals([$processor, $processor, new SanitizationProcessor()], $bridge->channel('app', ['processors' => ['request', 'host']])->processors);
+        self::assertSame([$processor], $base->withProcessor('sanitize', static fn(): Processor => $processor)->channel('app', ['processors' => ['sanitize']])->processors);
 
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode(LogCode::UnknownProcessor->value);
@@ -319,6 +321,72 @@ final class ConfiguratorBridgeTest extends TestCase
             ['default' => 'app', 'channels' => ['app' => ['level' => 'debug', 'handlers' => [['type' => 'stderr', 'formatter' => 'json']], 'processors' => []]]],
             new LoggingConfigProvider()->defaults(),
         );
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function channelsThatDoNotNameRedaction(): iterable
+    {
+        yield 'no processors' => [[]];
+        yield 'an empty list, as an application may write' => [['processors' => []]];
+        yield 'other processors' => [['processors' => ['trace', 'host']]];
+    }
+
+    /** @param array<string, mixed> $definition */
+    #[Test]
+    #[DataProvider('channelsThatDoNotNameRedaction')]
+    public function aChannelRedactsSecretsWithoutNamingTheProcessor(array $definition): void
+    {
+        $path = $this->directory . '/app.log';
+        $secret = bin2hex(random_bytes(16));
+        $config = new readonly class ($secret) {
+            public function __construct(public string $dsn, public string $dbPassword = '') {}
+        };
+
+        new ConfiguratorBridge()
+            ->logger('app', $definition + ['handlers' => [['type' => 'stream', 'path' => $path]]])
+            ->info('Connected', [
+                'password' => $secret,
+                'headers' => ['Authorization' => 'Basic ' . $secret, 'Cookie' => 'sid=' . $secret],
+                'smtp' => ['credentials' => ['user' => 'ana', 'password' => $secret]],
+                'private_key' => $secret,
+                'connection' => new $config('sqlite::memory:', $secret),
+            ]);
+
+        $written = (string) file_get_contents($path);
+        self::assertStringNotContainsString($secret, $written);
+        self::assertStringContainsString('sqlite::memory:', $written);
+    }
+
+    #[Test]
+    public function redactionRunsAfterTheProcessorsThatAddFields(): void
+    {
+        $bridge = new ConfiguratorBridge()->withProcessor('request', static fn(): Processor => new class implements Processor {
+            #[\Override]
+            public function process(LogEntry $entry): LogEntry
+            {
+                return $entry->withReplacedContext(['session_id' => 'abc']);
+            }
+        });
+
+        $config = $bridge->channel('app', ['processors' => ['request']]);
+        $entry = $this->entry(LogLevel::Info);
+        foreach ($config->processors as $processor) {
+            $entry = $processor->process($entry);
+        }
+
+        self::assertSame(['session_id' => '***'], $entry->context);
+    }
+
+    #[Test]
+    public function aNamedRedactionKeepsItsPlaceAndIsNotRepeated(): void
+    {
+        $own = new SanitizationProcessor(['iban']);
+        $config = new ConfiguratorBridge()
+            ->withProcessor('strict', static fn(): Processor => $own)
+            ->channel('app', ['processors' => ['strict', 'host']]);
+
+        self::assertCount(2, $config->processors);
+        self::assertSame($own, $config->processors[0]);
     }
 
     private function entry(LogLevel $level): LogEntry
