@@ -8,6 +8,7 @@ use BackedEnum;
 use Closure;
 use DateTimeInterface;
 use KaririCode\Logging\Attribute\SensitiveField;
+use KaririCode\Logging\Core\Redaction\SensitiveNames;
 use KaririCode\Logging\Exception\ConfigurationException;
 use ReflectionObject;
 use ReflectionProperty;
@@ -25,7 +26,8 @@ use UnitEnum;
  * message, code, location, frames and previous exceptions; dates become
  * RFC 3339 strings; enums their value or name; Stringable objects their
  * text; other objects their public properties, with `#[SensitiveField]`
- * properties replaced by their marker (ADR-006). Strings are cut at
+ * properties replaced by their marker (ADR-006) and those whose name
+ * announces a secret by "***" (ADR-009). Strings are cut at
  * `maxStringLength`, nesting at `maxDepth`, cycles are named instead of
  * followed, and INF and NaN become strings.
  *
@@ -49,6 +51,8 @@ use UnitEnum;
  */
 final readonly class ContextNormalizer
 {
+    private SensitiveNames $sensitive;
+
     public function __construct(
         public int $maxDepth = 9,
         public int $maxStringLength = 10_000,
@@ -56,6 +60,8 @@ final readonly class ContextNormalizer
         if ($maxDepth < 1 || $maxStringLength < 1) {
             throw ConfigurationException::normalizerLimitBelowOne();
         }
+
+        $this->sensitive = new SensitiveNames();
     }
 
     /**
@@ -179,9 +185,13 @@ final readonly class ContextNormalizer
      */
     private function property(ReflectionProperty $property, object $value, int $depth, array &$visiting): bool|int|float|string|array|null
     {
-        $sensitive = $property->getAttributes(SensitiveField::class);
+        $marked = $property->getAttributes(SensitiveField::class);
 
-        return $sensitive === [] ? $this->walk(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting) : $sensitive[0]->newInstance()->replacement;
+        if ($marked !== []) {
+            return $marked[0]->newInstance()->replacement;
+        }
+
+        return $this->sensitive->contains($property->getName()) ? '***' : $this->walk(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting);
     }
 
     /** @return array<string, mixed> */

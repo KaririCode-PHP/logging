@@ -160,8 +160,14 @@ the bridge inside a channel (`ConfigurationException`).
 | `ExceptionProcessor` | the PSR-3 `exception` key as class, message, code, file, line, frames and causes |
 | `SanitizationProcessor` | `***` in place of values whose key ends with a sensitive name: password, secret, token, api key, authorization, cookie, session id, private key, credentials, card number, CVV, SSN, CPF, CNPJ; plus your own |
 
-Objects in a context are written with their public properties; mark the
-ones that must never be logged:
+A channel built from configuration always redacts: when its `processors` do
+not name `sanitize`, a `SanitizationProcessor` runs last
+([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
+A `ChannelLogger` built in code runs the processors it is given.
+
+Objects in a context are written with their public properties, except those
+with a sensitive name, which are written as `***`; mark the others that must
+never be logged:
 
 ```php
 final class Customer
