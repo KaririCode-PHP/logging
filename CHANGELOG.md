@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [5.2.0] — 2026-12-22
+
 ### Security
 
 - `ConfiguratorBridge` redacts secrets on every channel ([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
