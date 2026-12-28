@@ -28,7 +28,18 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     (new LineFormatter(interpolate: true))->format($entry); // [2026-11-28T…] auth.INFO: User 42 logged in {"id":42}
+ * ```php
+ * use KaririCode\Logging\Core\Formatter\LineFormatter;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $entry = new LogEntry(LogLevel::Info, 'User {id} logged in', 'auth',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'), ['id' => 42]);
+ *
+ * $line = new LineFormatter(interpolate: true)->format($entry);
+ *
+ * assert(str_starts_with($line, '[2026-11-28T13:14:15.123+00:00] auth.INFO: User 42 logged in'));
+ * ```
  *
  * References: PSR-3 §1.2; ADR-005; CWE-117.
  *

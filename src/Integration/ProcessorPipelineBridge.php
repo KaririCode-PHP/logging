@@ -32,8 +32,23 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $processor = new ProcessorPipelineBridge($sanitizerPipeline);
- *     $logger = new ChannelLogger(channel: 'http', handlers: [$handler], processors: [$processor]);
+ * ```php
+ * use KaririCode\Contract\Processor\Processor as ValueProcessor;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\Integration\ProcessorPipelineBridge;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $trim = new class implements ValueProcessor {
+ *     public function process(mixed $input): mixed
+ *     {
+ *         return array_map(trim(...), $input);
+ *     }
+ * };
+ * $entry = new LogEntry(LogLevel::Info, 'Paid', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'), ['name' => '  Ana  ']);
+ *
+ * assert(new ProcessorPipelineBridge($trim)->process($entry)->context === ['name' => 'Ana']);
+ * ```
  *
  * References: kariricode/contract Processor\Pipeline; ADR-007.
  *

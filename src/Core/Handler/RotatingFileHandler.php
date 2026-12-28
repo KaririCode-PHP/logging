@@ -37,7 +37,21 @@ use KaririCode\Logging\ValueObject\RotationPolicy;
  *
  * Example:
  *
- *     $handler = new RotatingFileHandler(basePath: '/var/log/app/app', policy: new RotationPolicy(maxFiles: 14));
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\RotatingFileHandler;
+ * use KaririCode\Logging\ValueObject\RotationPolicy;
+ *
+ * $base = sys_get_temp_dir() . '/shop-' . bin2hex(random_bytes(4));
+ * $clock = static fn (): DateTimeImmutable => new DateTimeImmutable('2026-11-28 10:00:00 UTC');
+ * $handler = new RotatingFileHandler($base, policy: new RotationPolicy(maxFiles: 14, clock: $clock));
+ *
+ * new ChannelLogger('app', [$handler])->info('Order placed');
+ * $handler->close();
+ *
+ * assert($handler->currentPath() === $base . '-2026-11-28.log' && is_file($handler->currentPath()));
+ * unlink($handler->currentPath());
+ * ```
  *
  * References: ADR-002, ADR-005.
  *

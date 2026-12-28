@@ -28,7 +28,21 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $routine = new FilterHandler(inner: $fileHandler, minimumLevel: LogLevel::Debug, maximumLevel: LogLevel::Info);
+ * ```php
+ * use KaririCode\Logging\Core\Handler\FilterHandler;
+ * use KaririCode\Logging\Core\Handler\NullHandler;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $routine = new FilterHandler(
+ *     new NullHandler(),
+ *     minimumLevel: LogLevel::Debug,
+ *     maximumLevel: LogLevel::Info,
+ * );
+ *
+ * assert($routine->isHandling(LogEntry::now(LogLevel::Info, 'Cache warmed', 'app')));
+ * assert(!$routine->isHandling(LogEntry::now(LogLevel::Error, 'Disk full', 'app')));
+ * ```
  *
  * References: RFC 5424 §6.2.1; ADR-001.
  *

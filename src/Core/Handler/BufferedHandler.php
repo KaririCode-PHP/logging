@@ -33,7 +33,23 @@ use Throwable;
  *
  * Example:
  *
- *     $handler = new BufferedHandler(target: $fileHandler, bufferSize: 100, flushLevel: LogLevel::Error);
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\BufferedHandler;
+ * use KaririCode\Logging\Core\Handler\StreamHandler;
+ * use KaririCode\Logging\Core\Sink\StreamSink;
+ *
+ * $file = tempnam(sys_get_temp_dir(), 'log');
+ * $handler = new BufferedHandler(new StreamHandler(new StreamSink($file)), bufferSize: 100);
+ * $logger = new ChannelLogger('app', [$handler]);
+ *
+ * $logger->info('Cart loaded');
+ * assert(count($handler) === 1 && filesize($file) === 0);
+ *
+ * $logger->error('Payment failed');   // the error writes it together with its context
+ * assert(count($handler) === 0 && count(file($file)) === 2);
+ * unlink($file);
+ * ```
  *
  * References: ADR-002.
  *

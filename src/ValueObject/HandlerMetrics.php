@@ -23,8 +23,20 @@ namespace KaririCode\Logging\ValueObject;
  *
  * Example:
  *
- *     $metrics = $bridge->snapshot();
- *     $gauge->set($metrics->failureRate());
+ * ```php
+ * use KaririCode\Logging\ValueObject\HandlerMetrics;
+ *
+ * $metrics = new HandlerMetrics(
+ *     entriesTotal: 4,
+ *     entriesHandled: 3,
+ *     entriesFailed: 1,
+ *     lastWriteMs: 0.4,
+ *     totalWriteMs: 2.0,
+ *     levelCounts: ['info' => 4],
+ * );
+ *
+ * assert($metrics->failureRate() === 0.25 && $metrics->averageWriteMs() === 0.5);
+ * ```
  *
  * References: ADR-007; ARFA 1.3 P2 (immutable values), P5 (observability).
  *

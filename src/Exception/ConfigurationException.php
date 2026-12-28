@@ -27,11 +27,19 @@ use KaririCode\Exception\ErrorCode;
  *
  * Example:
  *
- *     try {
- *         $audit = $registry->get('audit');
- *     } catch (ConfigurationException $e) {
- *         $message = $e->getMessage(); // [LOG_2910] Channel "audit" is not registered …
- *     }
+ * ```php
+ * use KaririCode\Logging\Core\ChannelRegistry;
+ * use KaririCode\Logging\Exception\ConfigurationException;
+ * use KaririCode\Logging\Exception\LogCode;
+ *
+ * try {
+ *     new ChannelRegistry()->get('audit');
+ * } catch (ConfigurationException $refused) {
+ *     assert($refused->channel === 'audit');
+ *     assert($refused->errorCode === LogCode::UnknownChannel);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-004; Spec V4.3.3 §8.4 (Configuration family). ARFA 1.3
  * P5: coded failures.

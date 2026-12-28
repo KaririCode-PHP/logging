@@ -29,7 +29,23 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $handler = new StreamHandler(sink: new StdoutSink(), formatter: new LogfmtFormatter(), minimumLevel: LogLevel::Info);
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
+ * use KaririCode\Logging\Core\Handler\StreamHandler;
+ * use KaririCode\Logging\Core\Sink\StreamSink;
+ * use KaririCode\Logging\Enum\LogLevel;
+ *
+ * $file = tempnam(sys_get_temp_dir(), 'log');
+ * $handler = new StreamHandler(new StreamSink($file), new LogfmtFormatter(), LogLevel::Warning);
+ * $logger = new ChannelLogger('app', [$handler]);
+ * $logger->info('Cache warmed');
+ * $logger->warning('Disk almost full');
+ * $handler->close();
+ *
+ * assert(count(file($file)) === 1);
+ * unlink($file);
+ * ```
  *
  * References: ADR-001, ADR-002.
  *

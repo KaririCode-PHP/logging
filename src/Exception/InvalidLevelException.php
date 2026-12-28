@@ -30,11 +30,18 @@ use Psr\Log\InvalidArgumentException;
  *
  * Example:
  *
- *     try {
- *         $logger->log('verbose', 'Starting');
- *     } catch (InvalidLevelException $e) {
- *         $message = $e->getMessage(); // [LOG_2901] Unknown log level "verbose"; …
- *     }
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Exception\InvalidLevelException;
+ * use KaririCode\Logging\Exception\LogCode;
+ *
+ * try {
+ *     new ChannelLogger('app')->log('verbose', 'Starting');
+ * } catch (InvalidLevelException $refused) {
+ *     assert($refused->errorCode === LogCode::UnknownLevel);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: PSR-3 §1.1 and §1.4; RFC 5424 §6.2.1; ADR-004; Spec V4.3.3
  * §8.4 (Validation family).

@@ -30,8 +30,19 @@ use Throwable;
  *
  * Example:
  *
- *     $logger->error('Payment failed', ['exception' => $e]); // with new ExceptionProcessor() in the channel
- *     // "exception": {"class": "RuntimeException", "message": "…", "code": 0, "file": "…", "line": 42, "trace": […]}
+ * ```php
+ * use KaririCode\Logging\Core\Processor\ExceptionProcessor;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $entry = new LogEntry(LogLevel::Error, 'Payment failed', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'),
+ *     ['exception' => new RuntimeException('Card declined')]);
+ *
+ * $exception = new ExceptionProcessor()->process($entry)->context['exception'];
+ *
+ * assert($exception['class'] === 'RuntimeException' && $exception['message'] === 'Card declined');
+ * ```
  *
  * References: PSR-3 §1.3 (the "exception" key); ADR-001.
  *

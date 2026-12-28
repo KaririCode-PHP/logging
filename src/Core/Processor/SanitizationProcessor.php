@@ -31,8 +31,19 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $entry = (new SanitizationProcessor(['iban']))->process($entry);
- *     // ['user' => 'ana', 'password' => '***', 'payment' => ['iban' => '***']]
+ * ```php
+ * use KaririCode\Logging\Core\Processor\SanitizationProcessor;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $entry = new LogEntry(LogLevel::Info, 'Signed in', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'),
+ *     ['user' => 'ana', 'password' => 's3cret', 'iban' => 'DE89370400440532013000']);
+ *
+ * $context = new SanitizationProcessor(['iban'])->process($entry)->context;
+ *
+ * assert($context === ['user' => 'ana', 'password' => '***', 'iban' => '***']);
+ * ```
  *
  * References: ADR-006; OWASP ASVS 5.0 V16.2.5; CWE-532; LGPD art. 46.
  *

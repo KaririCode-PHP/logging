@@ -40,8 +40,17 @@ use UnitEnum;
  *
  * Example:
  *
- *     (new ContextNormalizer())->normalize(['at' => new DateTimeImmutable('2026-11-28'), 'error' => $e]);
- *     // ['at' => '2026-11-28T00:00:00.000+00:00', 'error' => ['class' => 'RuntimeException', …]]
+ * ```php
+ * use KaririCode\Logging\Core\Formatter\ContextNormalizer;
+ *
+ * $context = new ContextNormalizer()->normalize([
+ *     'at' => new DateTimeImmutable('2026-11-28T00:00:00Z'),
+ *     'error' => new RuntimeException('Card declined'),
+ * ]);
+ *
+ * assert($context['at'] === '2026-11-28T00:00:00.000+00:00');
+ * assert($context['error']['class'] === 'RuntimeException');
+ * ```
  *
  * References: RFC 3339; RFC 8259; ADR-005, ADR-006.
  *

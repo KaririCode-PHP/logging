@@ -34,8 +34,21 @@ use Psr\Log\LoggerInterface;
  *
  * Example:
  *
- *     $factory = new LoggerFactory([new ChannelConfig(name: 'default', handlers: [$stdout])]);
- *     $factory->create('payments')->info('Charged'); // channel "payments", default handlers
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\NullHandler;
+ * use KaririCode\Logging\Core\LoggerFactory;
+ * use KaririCode\Logging\Core\NullLogger;
+ * use KaririCode\Logging\ValueObject\ChannelConfig;
+ *
+ * $factory = new LoggerFactory([new ChannelConfig(name: 'default', handlers: [new NullHandler()])]);
+ *
+ * $payments = $factory->create('payments');   // the "default" settings under its own name
+ * $payments->info('Charged', ['order' => 42]);
+ *
+ * assert($payments instanceof ChannelLogger && $factory->create('payments') === $payments);
+ * assert(new LoggerFactory()->create('payments') instanceof NullLogger);
+ * ```
  *
  * References: ADR-001; PSR-3.
  *

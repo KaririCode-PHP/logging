@@ -31,7 +31,16 @@ use Throwable;
  *
  * Example:
  *
- *     $sampler = new RateSampler(levelRates: ['debug' => 0.01, 'info' => 0.1]); // warnings and above all kept
+ * ```php
+ * use KaririCode\Logging\Core\Sampler\RateSampler;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $sampler = new RateSampler(levelRates: ['debug' => 0.0]);
+ *
+ * assert(!$sampler->shouldSample(LogEntry::now(LogLevel::Debug, 'Cache hit', 'app')));
+ * assert($sampler->shouldSample(LogEntry::now(LogLevel::Error, 'Cache down', 'app')));
+ * ```
  *
  * References: ADR-001; PHP manual, Random\Randomizer::nextFloat().
  *

@@ -27,7 +27,23 @@ use Throwable;
  *
  * Example:
  *
- *     $handler = new FallbackHandler(primary: $socketHandler, fallback: $fileHandler);
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\FallbackHandler;
+ * use KaririCode\Logging\Core\Handler\StreamHandler;
+ * use KaririCode\Logging\Core\Sink\StreamSink;
+ *
+ * $file = tempnam(sys_get_temp_dir(), 'log');
+ * $unreachable = new StreamSink('/proc/nowhere/app.log', directoryPermissions: null);
+ * $handler = new FallbackHandler(
+ *     primary: new StreamHandler($unreachable),
+ *     fallback: new StreamHandler(new StreamSink($file)),
+ * );
+ * new ChannelLogger('app', [$handler])->warning('Collector is down');
+ *
+ * assert(str_contains((string) file_get_contents($file), 'Collector is down'));
+ * unlink($file);
+ * ```
  *
  * References: ADR-002.
  *

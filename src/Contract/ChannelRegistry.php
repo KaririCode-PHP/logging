@@ -25,8 +25,22 @@ use Psr\Log\LoggerInterface;
  *
  * Example:
  *
- *     $registry->register('audit', $auditLogger);
- *     $registry->get('audit')->notice('Role changed', ['user' => 7]);
+ * ```php
+ * use KaririCode\Logging\Contract\ChannelRegistry;
+ * use KaririCode\Logging\Core\ChannelRegistry as BootedRegistry;
+ * use KaririCode\Logging\Core\NullLogger;
+ *
+ * function auditRoleChange(ChannelRegistry $channels, int $user): void
+ * {
+ *     $channels->get('audit')->notice('Role changed', ['user' => $user]);
+ * }
+ *
+ * $channels = new BootedRegistry();
+ * $channels->register('audit', new NullLogger());
+ * auditRoleChange($channels, 7);
+ *
+ * assert($channels->has('audit') && $channels->channels() === ['audit']);
+ * ```
  *
  * References: ADR-001; PSR-3.
  *

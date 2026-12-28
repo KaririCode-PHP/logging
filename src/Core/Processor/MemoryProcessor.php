@@ -26,8 +26,19 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $entry = (new MemoryProcessor(formatAsReadable: true))->process($entry);
- *     $entry->extra['memory_peak']; // "24 MB"
+ * ```php
+ * use KaririCode\Logging\Core\Processor\MemoryProcessor;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $entry = new LogEntry(LogLevel::Info, 'Paid', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'), ['order' => 42]);
+ *
+ * $entry = new MemoryProcessor(formatAsReadable: true)->process($entry);
+ *
+ * assert(str_ends_with($entry->extra['memory_peak'], 'MB'));
+ * assert(MemoryProcessor::readable(1536) === '1.5 KB');
+ * ```
  *
  * References: ADR-001; PHP manual, memory_get_usage().
  *

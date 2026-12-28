@@ -34,8 +34,23 @@ use Throwable;
  *
  * Example:
  *
- *     $sampler = new AdaptiveSampler(targetPerSecond: 500, windowSeconds: 10, minimumRate: 0.05);
- *     $sampler->currentRate(); // 1.0 until a window exceeds 500 entries per second
+ * ```php
+ * use KaririCode\Logging\Core\Sampler\AdaptiveSampler;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $now = 0.0;
+ * $sampler = new AdaptiveSampler(targetPerSecond: 1, windowSeconds: 10,
+ *     clock: function () use (&$now): float { return $now; });
+ * $entry = LogEntry::now(LogLevel::Info, 'Request served', 'http');
+ * for ($i = 0; $i < 100; ++$i) {
+ *     $sampler->shouldSample($entry);   // 10 a second, ten times the target
+ * }
+ * $now = 10.0;
+ * $sampler->shouldSample($entry);
+ *
+ * assert(abs($sampler->currentRate() - 0.1) < 0.001);
+ * ```
  *
  * References: ADR-001.
  *

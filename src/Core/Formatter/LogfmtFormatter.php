@@ -31,7 +31,18 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     (new LogfmtFormatter())->format($entry); // ts=2026-11-28T13:14:15.123+00:00 level=info channel=app msg="User logged in" user.id=7
+ * ```php
+ * use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $entry = new LogEntry(LogLevel::Info, 'User logged in', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'), ['user' => ['id' => 7]]);
+ *
+ * $line = new LogfmtFormatter()->format($entry);
+ *
+ * assert(str_contains($line, 'level=info channel=app msg="User logged in" user.id=7'));
+ * ```
  *
  * References: logfmt (Brandur Leach, 2013); ADR-005; CWE-117.
  *

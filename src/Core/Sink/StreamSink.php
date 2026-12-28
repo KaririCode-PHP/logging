@@ -28,8 +28,18 @@ use KaririCode\Logging\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $sink = new StreamSink('/var/log/app/app.log');
- *     $sink->write("one record\n");
+ * ```php
+ * use KaririCode\Logging\Core\Sink\StreamSink;
+ *
+ * $file = tempnam(sys_get_temp_dir(), 'log');
+ * $sink = new StreamSink($file);
+ *
+ * assert($sink->write("one record\n"));
+ * $sink->close();
+ *
+ * assert(file_get_contents($file) === "one record\n" && $sink->failures() === 0);
+ * unlink($file);
+ * ```
  *
  * References: ADR-002; PHP manual, flock() and fopen() modes.
  *

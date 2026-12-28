@@ -27,9 +27,19 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $metered = new ObservabilityBridge($fileHandler);
- *     $logger = new ChannelLogger(channel: 'app', handlers: [$metered]);
- *     $gauge->set($metered->snapshot()->failureRate());
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\NullHandler;
+ * use KaririCode\Logging\Integration\ObservabilityBridge;
+ *
+ * $metered = new ObservabilityBridge(new NullHandler());
+ * $logger = new ChannelLogger(channel: 'app', handlers: [$metered]);
+ * $logger->info('Paid');
+ * $logger->error('Refund failed');
+ *
+ * assert($metered->snapshot()->entriesTotal === 2);
+ * assert($metered->snapshot()->failureRate() === 0.0);
+ * ```
  *
  * References: ADR-007; ARFA 1.3 P5 (observability).
  *

@@ -47,13 +47,27 @@ use Throwable;
  *
  * Example:
  *
- *     $logger = new ChannelLogger(
- *         channel: 'payments',
- *         handlers: [new StreamHandler(sink: new StdoutSink(), formatter: new JsonFormatter())],
- *         processors: [new TraceContextProcessor(), new SanitizationProcessor()],
- *         minimumLevel: LogLevel::Info,
- *     );
- *     $logger->info('Charged {amount}', ['amount' => '10.00', 'card_number' => '4111…']); // card_number: "***"
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Formatter\JsonFormatter;
+ * use KaririCode\Logging\Core\Handler\StreamHandler;
+ * use KaririCode\Logging\Core\Processor\SanitizationProcessor;
+ * use KaririCode\Logging\Core\Sink\StreamSink;
+ * use KaririCode\Logging\Enum\LogLevel;
+ *
+ * $file = tempnam(sys_get_temp_dir(), 'log');
+ * $logger = new ChannelLogger(
+ *     channel: 'payments',
+ *     handlers: [new StreamHandler(new StreamSink($file), new JsonFormatter())],
+ *     processors: [new SanitizationProcessor()],
+ *     minimumLevel: LogLevel::Info,
+ * );
+ * $logger->info('Charged {amount}', ['amount' => '10.00', 'card_number' => '4111111111111111']);
+ * $logger->close();
+ *
+ * assert(str_contains((string) file_get_contents($file), '"card_number":"***"'));
+ * unlink($file);
+ * ```
  *
  * References: PSR-3; ADR-001, ADR-002; OWASP ASVS 5.0 V16.3.
  *

@@ -28,9 +28,14 @@ use KaririCode\Logging\Exception\InvalidLevelException;
  *
  * Example:
  *
- *     $level = LogLevel::fromPsr3String('warning');
- *     $level->isAtLeast(LogLevel::Notice); // true
- *     $level->toSeverityCode();            // 4
+ * ```php
+ * use KaririCode\Logging\Enum\LogLevel;
+ *
+ * $level = LogLevel::fromPsr3String('warning');
+ *
+ * assert($level->isAtLeast(LogLevel::Notice) && !$level->isError());
+ * assert($level->toSeverityCode() === 4);
+ * ```
  *
  * References: RFC 5424 §6.2.1; PSR-3 §1.1; ADR-001.
  *

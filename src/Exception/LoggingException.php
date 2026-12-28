@@ -33,11 +33,18 @@ use KaririCode\Exception\ErrorCode;
  *
  * Example:
  *
- *     try {
- *         $logger = $bridge->logger('audit', $definition);
- *     } catch (LoggingException $e) {
- *         $message = $e->getMessage(); // [LOG_29xx] …
- *     }
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Exception\LogCode;
+ * use KaririCode\Logging\Exception\LoggingException;
+ *
+ * try {
+ *     new ChannelLogger('two words');
+ * } catch (LoggingException $refused) {
+ *     assert($refused->errorCode === LogCode::InvalidChannelName);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-002, ADR-004; Spec V4.3.3 §8.4. ARFA 1.3 P5: one catch
  * point, coded failures.

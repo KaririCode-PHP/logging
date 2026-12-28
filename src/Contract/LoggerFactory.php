@@ -25,8 +25,22 @@ use Psr\Log\LoggerInterface;
  *
  * Example:
  *
- *     $logger = $factory->create('payments');
- *     $logger->info('Charged', ['order' => 42]);
+ * ```php
+ * use KaririCode\Logging\Contract\LoggerFactory;
+ * use KaririCode\Logging\Core\Handler\NullHandler;
+ * use KaririCode\Logging\Core\LoggerFactory as ConfiguredFactory;
+ * use KaririCode\Logging\ValueObject\ChannelConfig;
+ * use Psr\Log\LoggerInterface;
+ *
+ * function paymentsLogger(LoggerFactory $factory): LoggerInterface
+ * {
+ *     return $factory->create('payments');
+ * }
+ *
+ * $factory = new ConfiguredFactory([new ChannelConfig('payments', handlers: [new NullHandler()])]);
+ *
+ * assert(paymentsLogger($factory) === paymentsLogger($factory));
+ * ```
  *
  * References: ADR-001; PSR-3.
  *

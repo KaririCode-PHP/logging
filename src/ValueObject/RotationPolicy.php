@@ -32,10 +32,17 @@ use KaririCode\Logging\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $handler = new RotatingFileHandler(
- *         basePath: '/var/log/app/app',
- *         policy: new RotationPolicy(maxFiles: 14, dateFormat: 'Y-m-d'),
- *     ); // writes /var/log/app/app-2026-11-28.log
+ * ```php
+ * use KaririCode\Logging\ValueObject\RotationPolicy;
+ *
+ * $policy = new RotationPolicy(
+ *     maxFiles: 14,
+ *     clock: static fn (): DateTimeImmutable => new DateTimeImmutable('2026-11-28 23:30:00 UTC'),
+ * );
+ *
+ * assert($policy->now()->format($policy->dateFormat) === '2026-11-28');
+ * assert($policy->parse('2026-13-01') === null);
+ * ```
  *
  * References: ADR-005; ARFA 1.3 P2 (immutable values).
  *

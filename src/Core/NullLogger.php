@@ -25,7 +25,18 @@ use Stringable;
  *
  * Example:
  *
- *     $service = new PaymentService(logger: new NullLogger());
+ * ```php
+ * use KaririCode\Logging\Core\NullLogger;
+ * use Psr\Log\LoggerInterface;
+ *
+ * function charge(int $cents, LoggerInterface $logger = new NullLogger()): int
+ * {
+ *     $logger->info('Charged', ['cents' => $cents]);
+ *     return $cents;
+ * }
+ *
+ * assert(charge(990) === 990);   // runs without any logging set up
+ * ```
  *
  * References: PSR-3; ADR-001.
  *

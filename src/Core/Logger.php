@@ -30,8 +30,26 @@ use Stringable;
  *
  * Example:
  *
- *     $logger = Logger::withHandler(new StreamHandler(sink: new StdoutSink()), channel: 'app');
- *     $logger->warning('Disk at {percent}%', ['percent' => 91]);
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\ChannelRegistry;
+ * use KaririCode\Logging\Core\Handler\StreamHandler;
+ * use KaririCode\Logging\Core\Logger;
+ * use KaririCode\Logging\Core\NullLogger;
+ * use KaririCode\Logging\Core\Sink\StreamSink;
+ *
+ * $file = tempnam(sys_get_temp_dir(), 'log');
+ * $channels = new ChannelRegistry();
+ * $channels->register('audit', new NullLogger());
+ * $default = new ChannelLogger('app', [new StreamHandler(new StreamSink($file))]);
+ * $logger = new Logger($default, $channels);
+ *
+ * $logger->warning('Disk at {percent}%', ['percent' => 91]);
+ *
+ * assert($logger->channel('audit') !== $default && $logger->channel('unknown') === $default);
+ * assert(str_contains((string) file_get_contents($file), '"percent":91'));
+ * unlink($file);
+ * ```
  *
  * References: PSR-3; ADR-001.
  *

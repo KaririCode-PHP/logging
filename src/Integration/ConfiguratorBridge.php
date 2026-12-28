@@ -70,9 +70,19 @@ use KaririCode\Logging\ValueObject\RotationPolicy;
  *
  * Example:
  *
- *     $registry = (new ConfiguratorBridge())
- *         ->withProcessor('request', static fn (): Processor => new RequestIdProcessor($requestId))
- *         ->registry($configuration->get('logging'));
+ * ```php
+ * use KaririCode\Logging\Integration\ConfiguratorBridge;
+ *
+ * $registry = new ConfiguratorBridge()->registry([
+ *     'default' => 'app',
+ *     'channels' => [
+ *         'app' => ['level' => 'info', 'handlers' => [['type' => 'null', 'formatter' => 'json']]],
+ *     ],
+ * ]);
+ * $registry->get('app')->info('Booted');
+ *
+ * assert($registry->channels() === ['app'] && $registry->get('other') === $registry->get('app'));
+ * ```
  *
  * References: kariricode/contract Configuration\ConfigProvider; ADR-007.
  *

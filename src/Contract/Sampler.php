@@ -25,7 +25,31 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $logger = new ChannelLogger(channel: 'http', handlers: [$handler], sampler: new RateSampler(['debug' => 0.1]));
+ * ```php
+ * use KaririCode\Logging\Contract\Sampler;
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Formatter\LineFormatter;
+ * use KaririCode\Logging\Core\Handler\StreamHandler;
+ * use KaririCode\Logging\Core\Sink\StreamSink;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $skipDebug = new class implements Sampler {
+ *     public function shouldSample(LogEntry $entry): bool
+ *     {
+ *         return $entry->level !== LogLevel::Debug;
+ *     }
+ * };
+ * $file = tempnam(sys_get_temp_dir(), 'log');
+ * $handler = new StreamHandler(new StreamSink($file), new LineFormatter());
+ * $logger = new ChannelLogger('http', [$handler], sampler: $skipDebug);
+ * $logger->debug('Headers read');
+ * $logger->info('Request served');
+ * $handler->close();
+ *
+ * assert(count(file($file)) === 1);
+ * unlink($file);
+ * ```
  *
  * References: ADR-001.
  *

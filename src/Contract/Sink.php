@@ -24,7 +24,25 @@ namespace KaririCode\Logging\Contract;
  *
  * Example:
  *
- *     $handler = new StreamHandler(sink: new StreamSink('/var/log/app.log'), formatter: new JsonFormatter());
+ * ```php
+ * use KaririCode\Logging\Contract\Sink;
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\StreamHandler;
+ *
+ * $sink = new class implements Sink {
+ *     public string $written = '';
+ *     public function write(string $data): bool
+ *     {
+ *         $this->written .= $data;
+ *         return true;
+ *     }
+ *     public function flush(): void {}
+ *     public function close(): void {}
+ * };
+ * new ChannelLogger('app', [new StreamHandler($sink)])->info('Order shipped');
+ *
+ * assert(str_contains($sink->written, '"message":"Order shipped"'));
+ * ```
  *
  * References: ADR-002.
  *

@@ -23,7 +23,16 @@ use KaririCode\Logging\Contract\Sink;
  *
  * Example:
  *
- *     $handler = new StreamHandler(sink: new NullSink());
+ * ```php
+ * use KaririCode\Logging\Core\Handler\StreamHandler;
+ * use KaririCode\Logging\Core\Sink\NullSink;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $handler = new StreamHandler(new NullSink());
+ *
+ * assert($handler->handle(LogEntry::now(LogLevel::Info, 'Benchmark', 'app')));
+ * ```
  *
  * References: ADR-001.
  *
