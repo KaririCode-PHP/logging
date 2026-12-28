@@ -22,7 +22,7 @@ src/
 │   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler; DeferredHandler and Delivery (internal)
 │   ├── Processor/ TraceContext, Timestamp, Host, Memory, Exception, Sanitization
 │   ├── Redaction/ SensitiveNames, ContextRedactor (internal)
-│   ├── Sampler/   AlwaysSampler, RateSampler, AdaptiveSampler
+│   ├── Sampler/   AlwaysSampler, RateSampler, AdaptiveSampler; AlwaysKept (internal)
 │   └── Sink/      StreamSink, SocketSink, StdoutSink, NullSink; StreamWriter (internal)
 ├── Enum/          LogLevel (pure)
 ├── Exception/     LogCode, the marker LoggingException and four final exceptions
@@ -152,8 +152,9 @@ value are deprecated until 6.0.0.
   entries per second are within the target, else max(minimumRate,
   target / observed); within a window, the first of every round(1/rate)
   routine entries is kept.
-- Both keep every error (Error and above) and every entry with a
-  Throwable under `exception`.
+- Both keep every error (Error and above) and every entry with an
+  exception under `exception`: a Throwable, or the structure that
+  `ExceptionProcessor` puts in its place.
 - ConfiguratorBridge: `registry(['default' => …, 'channels' => [name =>
   ['level', 'handlers' => [['type', 'path', 'formatter', 'level',
   'max_files', 'host', 'port']], 'processors' => [names]]]])`.
@@ -182,7 +183,7 @@ value are deprecated until 6.0.0.
 | src/Core/Redaction | 2 |
 | src/Integration | 4 |
 | src/Core/Processor | 6 |
-| src/Core/Sampler | 3 |
+| src/Core/Sampler | 4 |
 | src/Core/Sink | 5 |
 | src/ValueObject | 5 |
 | tests/Unit | 29, of which 6 are doubles |

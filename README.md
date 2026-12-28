@@ -122,8 +122,7 @@ and at once on an error, a fallback, or a meter. [Handlers and sinks](#handlers-
 **Volume**
 
 - **Sampling.** A fixed share for each level, or a share that adapts to a target per
-  second. Both keep every error; an exception in a lower level is kept only while no
-  `ExceptionProcessor` runs in the channel.
+  second. Both keep every error, and every entry with an exception at any level.
   [Sampling](#sampling-and-configuration)
 
 **Integrations**, each optional
@@ -324,9 +323,8 @@ refund"` stays inside one record.
 `RateSampler(['debug' => 0.01, 'info' => 0.1])` keeps a share per level;
 `AdaptiveSampler(targetPerSecond: 500)` lowers the share of routine
 entries when a window exceeds the target. Both keep every error, and
-every entry that still holds a Throwable under `exception`. Samplers run
-after the processors, and `ExceptionProcessor` replaces the Throwable: with
-it in the channel, a warning with an exception is sampled like any other.
+every entry with an exception under `exception`, whether or not
+`ExceptionProcessor` ran before them.
 
 Channels can come from configuration, the "logging" namespace that
 `LoggingConfigProvider` declares to kariricode/configurator:
@@ -459,7 +457,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 7 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 8 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Upgrading
 

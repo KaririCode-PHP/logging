@@ -8,7 +8,6 @@ use Closure;
 use KaririCode\Logging\Contract\Sampler;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\ValueObject\LogEntry;
-use Throwable;
 
 // ── Sampler: AdaptiveSampler ─────────────────────────────────────────
 // Lowers the share of routine entries when the volume rises.
@@ -21,9 +20,9 @@ use Throwable;
  * them below the target, `target / observed` above it, never less than
  * `minimumRate`. Within a window it keeps the first of every N routine
  * entries (N = 1 / rate), so the choice is even and needs no randomness.
- * Errors and above, and entries with a Throwable under `exception`, are
- * always kept and counted; ExceptionProcessor replaces that Throwable
- * before the sampler runs.
+ * Errors and above, and entries with an exception under `exception`, as a
+ * Throwable or as the structure of ExceptionProcessor, are always kept and
+ * counted.
  *
  * Preconditions: `targetPerSecond` and `windowSeconds` are at least 1;
  * `minimumRate` is above 0.0 and at most 1.0; `clock`, when given,
@@ -89,7 +88,7 @@ final class AdaptiveSampler implements Sampler
         $this->advance();
         ++$this->windowCount;
 
-        if ($this->rate >= 1.0 || $entry->level->isError() || ($entry->context['exception'] ?? null) instanceof Throwable) {
+        if ($this->rate >= 1.0 || AlwaysKept::includes($entry)) {
             return true;
         }
 

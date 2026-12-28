@@ -13,8 +13,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
 /**
  * Lets a busy channel keep a share of its routine entries: a fixed rate
  * per level, or a rate that follows the volume. The built-in samplers keep
- * every error, and every entry that still holds a Throwable under
- * `exception` after the processors: ExceptionProcessor replaces it.
+ * every error, and every entry with an exception under `exception`, as a
+ * Throwable or as the structure ExceptionProcessor puts in its place.
  *
  * Preconditions: shouldSample() runs after the processors; it may throw,
  * and the channel logger then keeps the entry (ADR-002).
