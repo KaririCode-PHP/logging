@@ -12,9 +12,8 @@ follows [Semantic Versioning](https://semver.org/).
   which every channel built from configuration runs, wrote `***` through PHP references
   in the context, such as those that `foreach ($user as &$field)` leaves in an array.
 - One context, and the extra fields of one entry, are written up to 10,000 items,
-  counting every level; `[max items reached]` marks a cut. Before, a context object
-  that refers to many others, such as users who list each other, could exhaust the
-  memory of the process (CWE-770).
+  counting every level; `[max items reached]` marks a cut. Before, only the depth was
+  limited, and the entry of a large object graph could take all memory (CWE-770).
 - Redaction by key name now reaches every key inside an object of the context,
   arrays included, at any depth (CWE-532). Update if your application logs objects.
 - The names you add to `SanitizationProcessor` also apply inside objects. An object
@@ -38,6 +37,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Redaction compares a field name with fewer endings, so an entry costs less to write
+  than in 5.2.0. The names it matches are the same.
 - `RotatingFileHandler` is documented as it works: it deletes old files by their name,
   whoever wrote them. Give it a directory or a base name of its own
   ([ADR-010](docs/adr/ADR-010-rotation-knows-its-files-by-name.md)).
