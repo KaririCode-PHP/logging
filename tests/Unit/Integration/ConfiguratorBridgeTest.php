@@ -283,14 +283,11 @@ final class ConfiguratorBridgeTest extends TestCase
     {
         try {
             new ConfiguratorBridge()->registry(['channels' => ['app' => $definition]]);
-            self::fail('expected ConfigurationException');
-        } catch (ConfigurationException $e) {
-            self::assertSame(LogCode::InvalidDefinition, $e->errorCode);
-            self::assertSame('app', $e->channel);
-            self::assertSame('level', $e->key);
-            self::assertStringContainsString('"level" must be a PSR-3 level', $e->getMessage());
+            self::fail('expected InvalidLevelException');
+        } catch (\Psr\Log\InvalidArgumentException $e) {
+            self::assertInstanceOf(InvalidLevelException::class, $e);
+            self::assertSame(LogCode::UnknownLevel, $e->errorCode);
             self::assertStringNotContainsString('verbose', $e->getMessage());
-            self::assertInstanceOf(InvalidLevelException::class, $e->getPrevious());
         }
     }
 

@@ -14,7 +14,6 @@ use KaririCode\Logging\Core\ChannelRegistry;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\DeliveryException;
-use KaririCode\Logging\Exception\InvalidLevelException;
 use KaririCode\Logging\Core\Formatter\JsonFormatter;
 use KaririCode\Logging\Core\Formatter\LineFormatter;
 use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
@@ -61,8 +60,9 @@ use KaririCode\Logging\ValueObject\RotationPolicy;
  * choose its place, or register another under that name; a channel that must
  * write raw values is built in code, with ChannelLogger.
  *
- * Preconditions: every key holds the type shown, and every `level` is a
- * PSR-3 name; ConfigurationException otherwise, while loggers are built.
+ * Preconditions: every key holds the type shown; ConfigurationException
+ * otherwise. Every `level` is a PSR-3 name; InvalidLevelException
+ * otherwise. Both are thrown while loggers are built.
  *
  * Thread-safety: immutable; withProcessor() returns a new bridge.
  *
@@ -319,11 +319,7 @@ final readonly class ConfiguratorBridge
     /** @param array<array-key, mixed> $definition */
     private static function level(array $definition, string $channel): LogLevel
     {
-        try {
-            return LogLevel::fromPsr3String(self::text(definition: $definition, key: 'level', default: 'debug', channel: $channel));
-        } catch (InvalidLevelException $exception) {
-            throw ConfigurationException::levelNotAPsr3Name($channel, $exception);
-        }
+        return LogLevel::fromPsr3String(self::text(definition: $definition, key: 'level', default: 'debug', channel: $channel));
     }
 
     /** @param array<array-key, mixed> $definition */

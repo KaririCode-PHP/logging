@@ -249,8 +249,9 @@ An absent setting takes the provider default. A `null` default passes the
 configurator schema (SPEC-CONFIGURATOR §4) and leaves the registry without a
 default channel, so an unlisted name is refused (`LogCode::UnknownChannel`).
 A wrong type is refused by the schema for `default` and `channels`, and by
-the bridge inside a channel (`ConfigurationException`). So is a `level` that is
-not a PSR-3 name, of a channel or of a handler: no default takes its place.
+the bridge inside a channel (`ConfigurationException`). A `level` that is not a
+PSR-3 name, of a channel or of a handler, throws `InvalidLevelException`: no
+default takes its place.
 
 ## Processors
 

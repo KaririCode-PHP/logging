@@ -184,16 +184,6 @@ final class ConfigurationException extends ConfigurationBase implements LoggingE
         return $invalid;
     }
 
-    /** $channel is where the unknown level name was given, for the channel or for one of its handlers. */
-    public static function levelNotAPsr3Name(string $channel, InvalidLevelException $previous): self
-    {
-        $unknown = new self(errorCode: LogCode::InvalidDefinition, message: 'Channel ' . self::quote($channel) . ': "level" must be a PSR-3 level: emergency, alert, critical, error, warning, notice, info or debug.', previous: $previous);
-        $unknown->channel = $channel;
-        $unknown->key = 'level';
-
-        return $unknown;
-    }
-
     public static function rotationMaxFilesNegative(): self
     {
         $invalid = new self(LogCode::InvalidSetting, 'Invalid RotationPolicy setting: maxFiles must be 0 or more.');
