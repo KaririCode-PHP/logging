@@ -95,10 +95,9 @@ which reports them to any PSR-3 logger.
   one optional. [Processors](#processors)
 - **Exceptions.** Class, message, location, frames and causes as structured data.
   [Processors](#processors)
-- **Redaction.** Secrets and personal data by key name, at any depth of nested arrays,
-  with your own names added; the public properties of objects by the built-in names or
-  with an attribute. Always on for channels
-  built from configuration, your choice for channels built in code.
+- **Redaction.** Secrets and personal data by key name, at any depth of nested arrays
+  and objects, with your own names added; other properties of objects with an attribute.
+  Always on for channels built from configuration, your choice for channels built in code.
   [Processors](#processors)
 
 **Where it goes**
@@ -268,10 +267,11 @@ not name `sanitize`, a `SanitizationProcessor` runs last
 ([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
 A `ChannelLogger` built in code runs the processors it is given.
 
-Objects in a context are written with their public properties, except those
-with a built-in sensitive name, which are written as `***`. The names you add to
-`SanitizationProcessor` do not apply to objects, and the keys of an array inside an
-object are not checked. Mark every other property that must never be logged:
+Objects in a context are written with their public properties. A property with a
+sensitive name is written as `***`, and so is such a key in an array that the object
+holds, at any depth. The names you add to `SanitizationProcessor` apply there too: an
+object that holds one reaches the handlers as an array of its redacted public data.
+Mark every other property that must never be logged:
 
 ```php
 final class Customer
@@ -403,7 +403,7 @@ trace instead of an invented one.
 - Logging never fails the caller: a broken destination loses entries, not requests, and the loss reaches only the failure callback, if one is given ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
 - A processor that throws is skipped, and a sampler that throws keeps the entry; neither is retried ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
 - A channel built in code redacts only when you give it a `SanitizationProcessor`; one built from configuration always does ([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
-- Redaction works by key name and by attribute: a secret under an unrelated name, inside a message, or in an array that an object holds is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+- Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
 - Rotation knows its files by name, `<base>-<date>.log` in its own date format. It deletes no file with another name, but files of that name left by another logger are counted and deleted like its own: move them first, or use a new base path ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)). It follows the date, never the size of the file.
 - Every write happens in the call that logs. A collector that does not answer can hold each call for up to the `timeout` of `SocketSink`, and over UDP a write that succeeds does not prove that the record arrived.
 - `BufferedHandler` holds entries in memory: a process that is killed loses them. When a batch fails, the failure callback runs once, with the entry that caused the write, and not at all when `close()` or the destructor writes the batch.
@@ -458,7 +458,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 4 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 5 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Upgrading
 

@@ -10,8 +10,8 @@ namespace KaririCode\Logging\Core\Redaction;
 
 /**
  * The one list of names that announce a secret or personal data, for the
- * keys of the context (SanitizationProcessor) and the properties of the
- * objects in it (ContextNormalizer). Names are compared without case and
+ * keys of the context (SanitizationProcessor) and the objects in it, with
+ * the arrays they hold (ContextNormalizer). Names are compared without case and
  * without separators, and one matches when it ends with a sensitive name:
  * "user_password" and "X-Api-Key" do, "token_count" does not. Names too
  * short to match by ending (auth, pin, rg) match whole ones only.

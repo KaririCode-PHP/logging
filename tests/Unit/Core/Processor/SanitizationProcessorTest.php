@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Tests\Unit\Core\Processor;
 
 use KaririCode\Logging\Core\Processor\SanitizationProcessor;
+use KaririCode\Logging\Enum\LogLevel;
+use KaririCode\Logging\Tests\Unit\Double\Customer;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -27,6 +30,7 @@ final class SanitizationProcessorTest extends TestCase
 
     #[DataProvider('sensitiveKeys')]
     #[Test]
+    #[Group('fail-closed')]
     public function redactsSensitiveKeys(string $key): void
     {
         $entry = new SanitizationProcessor()->process(Entries::at(context: [$key => 'value', 'user' => 'ana']));
@@ -52,6 +56,7 @@ final class SanitizationProcessorTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function redactsAtAnyDepthAndInExtraFields(): void
     {
         $entry = new SanitizationProcessor()->process(Entries::at(
@@ -64,6 +69,7 @@ final class SanitizationProcessorTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aWholeArrayUnderASensitiveKeyIsRedacted(): void
     {
         $entry = new SanitizationProcessor()->process(Entries::at(context: ['credentials' => ['user' => 'a', 'pass' => 'b']]));
@@ -72,6 +78,7 @@ final class SanitizationProcessorTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function additionalFieldsAndTheMarkerAreConfigurable(): void
     {
         $processor = new SanitizationProcessor(additionalFields: ['IBAN', 'birth-date', '--'], redactionMarker: '[redacted]');
@@ -93,6 +100,7 @@ final class SanitizationProcessorTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function nestingDeeperThanThirtyTwoIsReplacedWhole(): void
     {
         $deep = ['leaf' => 'value'];
@@ -127,6 +135,7 @@ final class SanitizationProcessorTest extends TestCase
 
 
     #[Test]
+    #[Group('fail-closed')]
     public function extraFieldsHaveTheSameDepthLimit(): void
     {
         $deep = ['leaf' => 'value'];
@@ -143,5 +152,148 @@ final class SanitizationProcessorTest extends TestCase
         }
 
         self::assertSame(['level' => '***'], $extra);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anAdditionalNameAppliesInsideObjectsAtEveryDepth(): void
+    {
+        $account = new \stdClass();
+        $account->iban = 'DE89';
+        $account->bank = 'KB';
+        $account->history = [['IBAN' => 'DE88', 'year' => 2025], (object) ['old_iban' => 'DE87', 'password' => 'p']];
+
+        $entry = new SanitizationProcessor(['iban'], '[redacted]')->process(Entries::at(context: ['accounts' => [$account]], extra: ['owner' => $account]));
+
+        $written = [
+            '__class' => 'stdClass',
+            'iban' => '[redacted]',
+            'bank' => 'KB',
+            'history' => [['IBAN' => '[redacted]', 'year' => 2025], ['__class' => 'stdClass', 'old_iban' => '[redacted]', 'password' => '[redacted]']],
+        ];
+        self::assertSame(['accounts' => [$written]], $entry->context);
+        self::assertSame(['owner' => $written], $entry->extra);
+        self::assertSame('DE89', $account->iban, 'the object of the caller is not changed');
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anObjectWrittenAsDataKeepsItsMarkedPropertiesHidden(): void
+    {
+        $customer = new Customer(name: 'Ana', taxId: '123.456.789-09', card: '4111');
+
+        $entry = new SanitizationProcessor(['name'])->process(Entries::at(context: ['customer' => $customer]));
+
+        self::assertSame(
+            ['customer' => ['__class' => Customer::class, 'referrer' => null, 'name' => '***', 'taxId' => '***', 'card' => '[card]']],
+            $entry->context,
+        );
+    }
+
+    #[Test]
+    public function anObjectWithNothingToRedactStaysAnObject(): void
+    {
+        $entry = Entries::at(context: ['customer' => new Customer(name: 'Ana', taxId: 'x', card: 'y'), 'list' => [(object) ['ratio' => \NAN]]]);
+
+        self::assertSame($entry->context, new SanitizationProcessor(['iban'])->process($entry)->context);
+    }
+
+    #[Test]
+    public function objectsWrittenByTheirValueAreNotOpened(): void
+    {
+        $context = [
+            'at' => new \DateTimeImmutable('2026-11-28'),
+            'level' => LogLevel::Info,
+            'error' => new \RuntimeException('x'),
+            'call' => static fn(): int => 1,
+            'text' => new class implements \Stringable {
+                public string $name = 'n';
+
+                public function __toString(): string
+                {
+                    return 'text';
+                }
+            },
+        ];
+        $entry = Entries::at(context: $context);
+
+        self::assertSame($entry, new SanitizationProcessor(['name', 'message'])->process($entry));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aCycleBetweenObjectsCannotCarryAnAdditionalNameOut(): void
+    {
+        $first = new \stdClass();
+        $second = new \stdClass();
+        $first->second = $second;
+        $first->iban = 'DE89';
+        $second->first = $first;
+
+        $entry = new SanitizationProcessor(['iban'])->process(Entries::at(context: ['first' => $first, 'again' => $first]));
+
+        $written = ['__class' => 'stdClass', 'second' => ['__class' => 'stdClass', 'first' => '[circular stdClass]'], 'iban' => '***'];
+        self::assertSame(['first' => $written, 'again' => $written], $entry->context);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aPropertyThatCannotBeReadIsRedactedAndTheRestIsStillInspected(): void
+    {
+        $broken = new class {
+            public string $iban = 'DE89';
+
+            public string $balance {
+                get => throw new \RuntimeException('the ledger is closed');
+            }
+        };
+
+        $entry = new SanitizationProcessor(['iban'])->process(Entries::at(context: ['account' => $broken, 'form' => ['password' => 'p']]));
+
+        self::assertSame(['account' => ['__class' => $broken::class, 'iban' => '***', 'balance' => '***'], 'form' => ['password' => '***']], $entry->context);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function objectsNestedDeeperThanThirtyTwoAreReplacedWhole(): void
+    {
+        $deep = (object) ['iban' => 'DE89'];
+
+        for ($i = 0; $i < 40; ++$i) {
+            $deep = (object) ['level' => $deep];
+        }
+
+        $written = new SanitizationProcessor(['iban'])->process(Entries::at(context: ['root' => $deep]))->context;
+
+        self::assertStringNotContainsString('DE89', serialize($written));
+        self::assertSame(32, substr_count(serialize($written), '__class'));
+    }
+
+    #[Test]
+    public function objectsThatShareManyOthersAreReadOnce(): void
+    {
+        $reads = 0;
+        $node = new class ($reads) {
+            private int $reads;
+
+            public mixed $next = null;
+
+            public int $value {
+                get => ++$this->reads;
+            }
+
+            public function __construct(int &$reads)
+            {
+                $this->reads = &$reads;
+            }
+        };
+
+        for ($i = 0; $i < 25; ++$i) {
+            $node = (object) ['left' => $node, 'right' => $node];
+        }
+
+        new SanitizationProcessor(['iban'])->process(Entries::at(context: ['graph' => $node]));
+
+        self::assertSame(1, $reads);
     }
 }

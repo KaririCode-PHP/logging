@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Core\Processor;
 
 use KaririCode\Logging\Contract\Processor;
+use KaririCode\Logging\Core\Redaction\ContextRedactor;
 use KaririCode\Logging\Core\Redaction\SensitiveNames;
 use KaririCode\Logging\ValueObject\LogEntry;
 
@@ -19,17 +20,19 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * ends with a sensitive name: "password", "user_password", "X-Api-Key",
  * "client_secret" and "csrf_token" are redacted, "token_count" is not.
  * Names too short to match by ending (auth, pin, rg) match whole keys
- * only. Objects are left to ContextNormalizer, which redacts the
- * properties with a built-in sensitive name and those marked
- * `#[SensitiveField]` (ADR-006, ADR-009).
+ * only. Inside objects, ContextNormalizer redacts the built-in names and
+ * the properties marked `#[SensitiveField]` (ADR-006, ADR-009). It does not
+ * know `additionalFields`, so this processor looks for them there too: an
+ * object that holds one, in a public property or deeper, is replaced by
+ * its redacted public data; any other stays an object.
  *
- * Preconditions: `additionalFields` are compared the same way, but only
- * with array keys: a property of an object, or a key of an array that an
- * object holds, needs `#[SensitiveField]` on the property.
+ * Preconditions: `additionalFields` are compared the same way. Arrays and
+ * objects nested deeper than 32 levels are replaced whole.
  *
  * Thread-safety: immutable.
  *
- * Side effects: none.
+ * Side effects: with `additionalFields`, reads the public properties of
+ * objects, which may run property hooks.
  *
  * Example:
  *
@@ -55,10 +58,9 @@ use KaririCode\Logging\ValueObject\LogEntry;
  */
 final readonly class SanitizationProcessor implements Processor
 {
-    /** Nested arrays deeper than this are replaced whole, which also stops reference cycles. */
-    private const int MAX_DEPTH = 32;
-
     private SensitiveNames $sensitive;
+
+    private bool $insideObjects;
 
     /** @param list<string> $additionalFields */
     public function __construct(
@@ -66,39 +68,20 @@ final readonly class SanitizationProcessor implements Processor
         private string $redactionMarker = '***',
     ) {
         $this->sensitive = new SensitiveNames($additionalFields);
+        $this->insideObjects = $additionalFields !== [];
     }
 
     #[\Override]
     public function process(LogEntry $entry): LogEntry
     {
-        $context = $this->redact($entry->context, 0);
-        $extra = $this->redact($entry->extra, 0);
+        $redactor = new ContextRedactor(names: $this->sensitive, marker: $this->redactionMarker, insideObjects: $this->insideObjects);
+        $context = $redactor->fields($entry->context);
+        $extra = $redactor->fields($entry->extra);
 
         if ($context === $entry->context && $extra === $entry->extra) {
             return $entry;
         }
 
         return $entry->withReplacedContext($context)->withReplacedExtra($extra);
-    }
-
-    /**
-     * @param array<array-key, mixed> $fields
-     *
-     * @return array<array-key, mixed>
-     */
-    private function redact(array $fields, int $depth): array
-    {
-        $redacted = $fields;
-
-        /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
-        foreach ($fields as $key => $value) {
-            if ($this->sensitive->contains((string) $key) || ($depth >= self::MAX_DEPTH && is_array($value))) {
-                $redacted[$key] = $this->redactionMarker;
-            } elseif (is_array($value)) {
-                $redacted[$key] = $this->redact($value, $depth + 1);
-            }
-        }
-
-        return $redacted;
     }
 }

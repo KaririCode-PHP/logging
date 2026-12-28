@@ -21,6 +21,7 @@ src/
 │   ├── Formatter/ JsonFormatter, LineFormatter, LogfmtFormatter, ContextNormalizer; Escaper and StackFrame (internal)
 │   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler
 │   ├── Processor/ TraceContext, Timestamp, Host, Memory, Exception, Sanitization
+│   ├── Redaction/ SensitiveNames, ContextRedactor (internal)
 │   ├── Sampler/   AlwaysSampler, RateSampler, AdaptiveSampler
 │   └── Sink/      StreamSink, SocketSink, StdoutSink, NullSink; StreamWriter (internal)
 ├── Enum/          LogLevel (pure)
@@ -86,6 +87,10 @@ file:line, frames, previous), dates (RFC 3339 with milliseconds), enums,
 Stringable objects, other objects by public properties with
 `#[SensitiveField]` replaced, cycles named, strings cut at
 `maxStringLength`, nesting cut at `maxDepth`, INF and NaN as strings.
+Inside an object it writes `***` for every property and array key with a
+sensitive name. `SanitizationProcessor` redacts the arrays of context and
+extra and, when it was given additional names, the objects in them: one
+that holds a sensitive name is replaced by its redacted public data.
 
 ## 7. Handlers and Sinks
 
@@ -172,6 +177,7 @@ value are deprecated until 6.0.0.
 | src/Exception | 6 |
 | src/Core/Formatter | 6 |
 | src/Core/Handler | 6 |
+| src/Core/Redaction | 2 |
 | src/Integration | 4 |
 | src/Core/Processor | 6 |
 | src/Core/Sampler | 3 |

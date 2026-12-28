@@ -27,7 +27,9 @@ use UnitEnum;
  * RFC 3339 strings; enums their value or name; Stringable objects their
  * text; other objects their public properties, with `#[SensitiveField]`
  * properties replaced by their marker (ADR-006) and those whose name
- * announces a secret by "***" (ADR-009). Strings are cut at
+ * announces a secret by "***" (ADR-009), as is every such key of an array
+ * inside an object, at any depth. The keys of an array outside an object
+ * are SanitizationProcessor's to redact. Strings are cut at
  * `maxStringLength`, nesting at `maxDepth`, cycles are named instead of
  * followed, and INF and NaN become strings.
  *
@@ -133,10 +135,14 @@ final readonly class ContextNormalizer
     private function items(array $items, int $depth, array &$visiting): array
     {
         $normalized = [];
+        // $visiting holds the objects on the path: inside one, no processor may have seen the keys.
+        $insideObject = $visiting !== [];
 
         /** @var mixed $item Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($items as $key => $item) {
-            $normalized[$key] = $this->walk(value: $item, depth: $depth + 1, visiting: $visiting);
+            $normalized[$key] = $insideObject && is_string($key) && $this->sensitive->contains($key)
+                ? '***'
+                : $this->walk(value: $item, depth: $depth + 1, visiting: $visiting);
         }
 
         return $normalized;

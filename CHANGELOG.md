@@ -6,6 +6,14 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Redaction by key name now reaches every key inside an object of the context,
+  arrays included, at any depth (CWE-532). Update if your application logs objects.
+- The names you add to `SanitizationProcessor` also apply inside objects. An object
+  that holds one reaches the handlers as an array of its redacted public data;
+  before, it was still the object.
+
 ### Changed
 
 - Adopt signed KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule

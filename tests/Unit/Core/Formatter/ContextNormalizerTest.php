@@ -9,6 +9,7 @@ use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Core\Formatter\ContextNormalizer;
 use KaririCode\Logging\Tests\Unit\Double\Customer;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -150,6 +151,7 @@ final class ContextNormalizerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function objectsShowTheirPublicPropertiesAndHideSensitiveOnes(): void
     {
         $customer = new Customer(name: 'Ana', taxId: '123.456.789-09', card: '4111 1111 1111 1111');
@@ -159,6 +161,38 @@ final class ContextNormalizerTest extends TestCase
             new ContextNormalizer()->normalize($customer),
         );
         self::assertSame('private values are not written', $customer->password());
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theKeysOfAnArrayInsideAnObjectAreCheckedAtEveryDepth(): void
+    {
+        $request = new \stdClass();
+        $request->headers = ['Authorization' => 'Bearer x', 'Accept' => 'json'];
+        $request->parts = [['name' => 'ana', 'form' => ['password' => 'p']]];
+        $request->inner = (object) ['options' => ['X-Api-Key' => 'k', 'retries' => 2]];
+
+        self::assertSame(
+            ['request' => [
+                '__class' => 'stdClass',
+                'headers' => ['Authorization' => '***', 'Accept' => 'json'],
+                'parts' => [['name' => 'ana', 'form' => ['password' => '***']]],
+                'inner' => ['__class' => 'stdClass', 'options' => ['X-Api-Key' => '***', 'retries' => 2]],
+            ]],
+            new ContextNormalizer()->normalize(['request' => $request]),
+        );
+    }
+
+    /** A channel built in code without a SanitizationProcessor writes the keys of its context as given (ADR-009). */
+    #[Test]
+    public function theKeysOfAnArrayOutsideAnObjectAreLeftToTheProcessor(): void
+    {
+        $context = ['before' => (object) ['a' => 1], 'form' => ['password' => 'p']];
+
+        self::assertSame(
+            ['before' => ['__class' => 'stdClass', 'a' => 1], 'form' => ['password' => 'p']],
+            new ContextNormalizer()->normalize($context),
+        );
     }
 
     #[Test]

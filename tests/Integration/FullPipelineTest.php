@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Tests\Integration;
 
+use KaririCode\Logging\Contract\Formatter;
 use KaririCode\Logging\Core\ChannelLogger;
 use KaririCode\Logging\Core\ChannelRegistry;
 use KaririCode\Logging\Core\Logger;
@@ -11,6 +12,7 @@ use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\Core\Formatter\JsonFormatter;
 use KaririCode\Logging\Core\Formatter\LineFormatter;
+use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
 use KaririCode\Logging\Core\Handler\BufferedHandler;
 use KaririCode\Logging\Core\Handler\FallbackHandler;
 use KaririCode\Logging\Core\Handler\StreamHandler;
@@ -25,6 +27,8 @@ use KaririCode\Logging\Core\Sink\SocketSink;
 use KaririCode\Logging\Core\Sink\StreamSink;
 use KaririCode\Logging\Tests\Unit\Double\Temporary;
 use KaririCode\Logging\ValueObject\TraceContext;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -85,6 +89,39 @@ final class FullPipelineTest extends TestCase
         self::assertIsArray($second['context']['exception']);
         self::assertSame('timeout', $second['context']['exception']['message']);
         self::assertSame(504, $second['context']['exception']['code']);
+    }
+
+    /** @return iterable<string, array{Formatter}> */
+    public static function formatters(): iterable
+    {
+        yield 'json' => [new JsonFormatter()];
+        yield 'line' => [new LineFormatter()];
+        yield 'logfmt' => [new LogfmtFormatter()];
+    }
+
+    #[DataProvider('formatters')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function noFormatWritesASecretThatAnObjectHolds(Formatter $formatter): void
+    {
+        $secret = bin2hex(random_bytes(16));
+        $request = (object) [
+            'path' => '/login',
+            'headers' => ['Authorization' => $secret],
+            'parts' => [(object) ['form' => ['password' => $secret, 'iban' => $secret]]],
+        ];
+        $logger = new ChannelLogger(
+            channel: 'http',
+            handlers: [new StreamHandler(sink: new StreamSink($this->directory . '/app.log'), formatter: $formatter)],
+            processors: [new SanitizationProcessor(['iban'])],
+        );
+
+        $logger->info('Request served', ['request' => $request, 'all' => [$request]]);
+        $logger->close();
+
+        $written = (string) file_get_contents($this->directory . '/app.log');
+        self::assertStringContainsString('/login', $written);
+        self::assertStringNotContainsString($secret, $written);
     }
 
     #[Test]
