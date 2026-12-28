@@ -117,7 +117,7 @@ and at once on an error, a fallback, or a meter. [Handlers and sinks](#handlers-
   people. Each one escapes control characters and bidi controls, so a value cannot
   start a forged record (CWE-117). [Formatters](#formatters)
 - **Any value.** Dates, enums, exceptions, objects and cycles become plain data, with
-  limits on depth and length. [Formatters](#formatters)
+  limits on depth, length and number of items. [Formatters](#formatters)
 
 **Volume**
 
@@ -314,7 +314,8 @@ instead of the caller.
 
 `ContextNormalizer` prepares the values for all three: dates as RFC 3339, enums by
 value or name, objects by their public properties, cycles by name. It cuts nesting
-at `maxDepth` and strings at `maxStringLength`.
+at `maxDepth`, strings at `maxStringLength`, and the context and the extra fields
+at 10,000 items each, counting every level.
 
 Control characters, line and paragraph separators and bidi controls are
 written as escapes in every format, so `"paid\n[2026-11-28] app.INFO:

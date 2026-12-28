@@ -88,7 +88,8 @@ values into JSON-safe data: exceptions (class, message, code,
 file:line, frames, previous), dates (RFC 3339 with milliseconds), enums,
 Stringable objects, other objects by public properties with
 `#[SensitiveField]` replaced, cycles named, strings cut at
-`maxStringLength`, nesting cut at `maxDepth`, INF and NaN as strings.
+`maxStringLength`, nesting cut at `maxDepth`, array elements and
+properties cut at 10,000 for one value, INF and NaN as strings.
 Inside an object it writes `***` for every property and array key with a
 sensitive name. `SanitizationProcessor` redacts the arrays of context and
 extra and, when it was given additional names, the objects in them: one

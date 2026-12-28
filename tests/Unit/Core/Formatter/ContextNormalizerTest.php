@@ -276,4 +276,52 @@ final class ContextNormalizerTest extends TestCase
         self::assertIsArray($normalized['trace']);
         self::assertCount(count($exception->getTrace()), $normalized['trace']);
     }
+
+    /** Objects that list each other: every path through them is another copy, so depth alone allows 40! / 31! of them. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function objectsThatReferToManyOthersCannotExhaustTheMemory(): void
+    {
+        $users = array_map(static fn(int $id): object => (object) ['id' => $id, 'friends' => []], range(1, 40));
+
+        foreach ($users as $user) {
+            foreach ($users as $other) {
+                if ($user !== $other) {
+                    $user->friends[] = $other;
+                }
+            }
+        }
+
+        $normalized = new ContextNormalizer()->normalize(['user' => $users[0]]);
+
+        self::assertIsArray($normalized);
+        // One marker for each level left open, and "__class", which is not an item, for each object.
+        self::assertLessThan(20_100, count($normalized, \COUNT_RECURSIVE));
+        self::assertStringContainsString('[max items reached]', (string) json_encode($normalized));
+    }
+
+    #[Test]
+    public function theItemsOfOneValueAreCountedTogether(): void
+    {
+        $list = range(1, 9_998);
+
+        $normalized = new ContextNormalizer()->normalize(['a' => 1, 'list' => $list]);
+        self::assertSame(['a' => 1, 'list' => $list], $normalized, 'ten thousand items are written');
+
+        $normalized = new ContextNormalizer()->normalize(['a' => 1, 'list' => $list, 'cut' => 'x', 'dropped' => 'y']);
+        self::assertSame(['a' => 1, 'list' => $list, 'cut' => '[max items reached]'], $normalized);
+
+        $object = (object) ['a' => 1, 'list' => $list, 'cut' => 'x', 'dropped' => 'y'];
+        self::assertSame(['__class' => 'stdClass', 'a' => 1, 'list' => $list, 'cut' => '[max items reached]'], new ContextNormalizer()->normalize($object));
+    }
+
+    #[Test]
+    public function eachValueHasItsOwnItems(): void
+    {
+        $normalizer = new ContextNormalizer();
+        $list = range(1, 10_000);
+
+        self::assertSame($list, $normalizer->normalize($list));
+        self::assertSame($list, $normalizer->normalize($list));
+    }
 }

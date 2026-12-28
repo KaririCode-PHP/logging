@@ -30,8 +30,9 @@ use UnitEnum;
  * announces a secret by "***" (ADR-009), as is every such key of an array
  * inside an object, at any depth. The keys of an array outside an object
  * are SanitizationProcessor's to redact. Strings are cut at
- * `maxStringLength`, nesting at `maxDepth`, cycles are named instead of
- * followed, and INF and NaN become strings.
+ * `maxStringLength`, nesting at `maxDepth`, and one value at 10,000 items:
+ * array elements and properties, at all levels together. Cycles are named
+ * instead of followed, and INF and NaN become strings.
  *
  * Preconditions: `maxDepth` and `maxStringLength` are at least 1;
  * ConfigurationException otherwise.
@@ -62,6 +63,12 @@ use UnitEnum;
  */
 final readonly class ContextNormalizer
 {
+    /** Objects that refer to many others are written again on each path, so without it the depth allows output without practical end. */
+    private const int MAX_ITEMS = 10_000;
+
+    /** In place of the first item over the limit; the rest of its array or object is left out. */
+    private const string CUT = '[max items reached]';
+
     private SensitiveNames $sensitive;
 
     public function __construct(
@@ -83,16 +90,18 @@ final readonly class ContextNormalizer
     public function normalize(mixed $value): bool|int|float|string|array|null
     {
         $visiting = [];
+        $left = self::MAX_ITEMS;
 
-        return $this->walk(value: $value, depth: 0, visiting: $visiting);
+        return $this->walk(value: $value, depth: 0, visiting: $visiting, left: $left);
     }
 
     /**
      * @param array<int, true> $visiting the objects on the current path, by spl_object_id()
+     * @param int              $left     the items this value may still write
      *
      * @return null|bool|int|float|string|array<array-key, mixed>
      */
-    private function walk(mixed $value, int $depth, array &$visiting): bool|int|float|string|array|null
+    private function walk(mixed $value, int $depth, array &$visiting, int &$left): bool|int|float|string|array|null
     {
         if ($depth > $this->maxDepth) {
             return '[max depth reached]';
@@ -103,11 +112,11 @@ final readonly class ContextNormalizer
         }
 
         if (is_array($value)) {
-            return $this->items(items: $value, depth: $depth, visiting: $visiting);
+            return $this->items(items: $value, depth: $depth, visiting: $visiting, left: $left);
         }
 
         if (is_object($value)) {
-            return $this->object(value: $value, depth: $depth, visiting: $visiting);
+            return $this->object(value: $value, depth: $depth, visiting: $visiting, left: $left);
         }
 
         return is_resource($value) ? 'resource(' . get_resource_type($value) . ')' : '[' . get_debug_type($value) . ']';
@@ -132,7 +141,7 @@ final readonly class ContextNormalizer
      *
      * @return array<array-key, mixed>
      */
-    private function items(array $items, int $depth, array &$visiting): array
+    private function items(array $items, int $depth, array &$visiting, int &$left): array
     {
         $normalized = [];
         // $visiting holds the objects on the path: inside one, no processor may have seen the keys.
@@ -140,9 +149,15 @@ final readonly class ContextNormalizer
 
         /** @var mixed $item Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($items as $key => $item) {
+            if ($left-- <= 0) {
+                $normalized[$key] = self::CUT;
+
+                break;
+            }
+
             $normalized[$key] = $insideObject && is_string($key) && $this->sensitive->contains($key)
                 ? '***'
-                : $this->walk(value: $item, depth: $depth + 1, visiting: $visiting);
+                : $this->walk(value: $item, depth: $depth + 1, visiting: $visiting, left: $left);
         }
 
         return $normalized;
@@ -153,7 +168,7 @@ final readonly class ContextNormalizer
      *
      * @return array<array-key, mixed>|int|string
      */
-    private function object(object $value, int $depth, array &$visiting): array|int|string
+    private function object(object $value, int $depth, array &$visiting, int &$left): array|int|string
     {
         return match (true) {
             $value instanceof Throwable => $this->throwable($value, $depth),
@@ -162,7 +177,7 @@ final readonly class ContextNormalizer
             $value instanceof UnitEnum => $value->name,
             $value instanceof Stringable => $this->truncate((string) $value),
             $value instanceof Closure => 'Closure',
-            default => $this->properties(value: $value, depth: $depth, visiting: $visiting),
+            default => $this->properties(value: $value, depth: $depth, visiting: $visiting, left: $left),
         };
     }
 
@@ -171,7 +186,7 @@ final readonly class ContextNormalizer
      *
      * @return array<string, mixed>|string
      */
-    private function properties(object $value, int $depth, array &$visiting): array|string
+    private function properties(object $value, int $depth, array &$visiting, int &$left): array|string
     {
         $id = spl_object_id($value);
 
@@ -183,9 +198,17 @@ final readonly class ContextNormalizer
         $fields = ['__class' => $value::class];
 
         foreach ((new ReflectionObject($value))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
-            if (!$property->isStatic() && $property->isInitialized($value)) {
-                $fields[$property->getName()] = $this->property(property: $property, value: $value, depth: $depth, visiting: $visiting);
+            if ($property->isStatic() || !$property->isInitialized($value)) {
+                continue;
             }
+
+            if ($left-- <= 0) {
+                $fields[$property->getName()] = self::CUT;
+
+                break;
+            }
+
+            $fields[$property->getName()] = $this->property(property: $property, value: $value, depth: $depth, visiting: $visiting, left: $left);
         }
 
         unset($visiting[$id]);
@@ -198,7 +221,7 @@ final readonly class ContextNormalizer
      *
      * @return null|bool|int|float|string|array<array-key, mixed>
      */
-    private function property(ReflectionProperty $property, object $value, int $depth, array &$visiting): bool|int|float|string|array|null
+    private function property(ReflectionProperty $property, object $value, int $depth, array &$visiting, int &$left): bool|int|float|string|array|null
     {
         $marked = $property->getAttributes(SensitiveField::class);
 
@@ -206,7 +229,7 @@ final readonly class ContextNormalizer
             return $marked[0]->newInstance()->replacement;
         }
 
-        return $this->sensitive->contains($property->getName()) ? '***' : $this->walk(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting);
+        return $this->sensitive->contains($property->getName()) ? '***' : $this->walk(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting, left: $left);
     }
 
     /** @return array<string, mixed> */
