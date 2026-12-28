@@ -27,6 +27,9 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `RotatingFileHandler` is documented as it works: it deletes old files by their name,
+  whoever wrote them. Give it a directory or a base name of its own
+  ([ADR-010](docs/adr/ADR-010-rotation-knows-its-files-by-name.md)).
 - Adopt signed KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule
   (Specification 4.10.1, §13, E-099), replacing the abandoned dependency without
   changing the remaining locked tools or existing quality thresholds. No runtime

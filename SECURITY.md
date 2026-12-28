@@ -40,7 +40,7 @@ logs — people in a terminal, collectors, parsers — must be able to trust
 that each record is one record. The threats are a value that forges or
 hides a record, secrets and personal data written to logs, a logging
 failure that takes the application down, logs that vanish without
-anyone knowing, and file handling that touches files it does not own.
+anyone knowing, and file handling that touches files with other names.
 
 ```
 application ─► log(level, message, context) ─► processors ─► sampler ─► handlers ─► formatter ─► sink
@@ -55,7 +55,7 @@ application ─► log(level, message, context) ─► processors ─► sampler
 | Secrets and personal data in logs | `SanitizationProcessor` redacts values under sensitive key names (password, secret, token, API key, authorization, cookie, session ID, private key, credentials, card number, CVV, SSN, CPF, CNPJ, and your own), and every channel built from configuration runs it (ADR-009); the same names are redacted inside objects, in their public properties and the arrays they hold, as are properties marked `#[SensitiveField]`; delivery failures name classes, not the data that failed | Secrets under keys the list does not know, or inside messages, are written; the application decides what it logs | V16, V14 Data Protection |
 | A logging failure that takes the application down | Sinks report failure with false; `ChannelLogger` catches what handlers, processors and samplers throw; a failing callback is ignored | An unknown level throws `InvalidLevelException`, as PSR-3 requires | V16 |
 | Logs that vanish without anyone knowing | `onFailure` receives a `DeliveryException` for every entry a handler did not write, those `BufferedHandler` held included, and for every component that threw; `ObservabilityBridge` counts lost entries when it wraps the handler that writes | Without a callback, failures are silent by design. A process that is killed loses what `BufferedHandler` holds; a handler of the application around it hides all but one loss of a batch | V16 |
-| File handling outside the package's own files | `RotatingFileHandler` deletes only files named `<base>-<date>.log` whose date parses back with its own format; no glob; the directory is created with the configured permissions | The application chooses the base path and the permissions of what it creates | V12 File Handling |
+| File handling outside the package's own files | `RotatingFileHandler` deletes only files named `<base>-<date>.log` whose date parses back with its own format; no glob; the directory is created with the configured permissions | A file of that name written by another program is deleted too (ADR-010); the application chooses the base path and the permissions of what it creates | V12 File Handling |
 | A flood of log entries exhausting disk or collector | `RateSampler` and `AdaptiveSampler` keep a share of routine entries, never errors; strings are cut at `maxStringLength`, nesting at `maxDepth` | Errors are never sampled, so an error storm is written whole | V2 Validation and Business Logic |
 | Configuration that runs code | `ConfiguratorBridge` builds only the handler types, formatters and processors it knows, plus factories the application registers; no class name from configuration is instantiated | Factories registered by the application run as written | V13 Configuration |
 
@@ -76,7 +76,7 @@ application; the threat model above gives the reasoning. Requirement texts:
 | V16.2.4 common format | 2 | JSON and logfmt formatters, one record per line | — | `JsonFormatterTest`, `LogfmtFormatterTest` |
 | V16.2.5 sensitive data in logs | 2 | `SanitizationProcessor` redacts values under sensitive key names at any depth of nested arrays and objects, extra fields included, on every channel built from configuration; properties marked `#[SensitiveField]` are hidden; delivery failures name classes, not data | add your own sensitive names; keep secrets out of messages | `SanitizationProcessorTest`, `ConfiguratorBridgeTest::testAChannelRedactsSecretsWithoutNamingTheProcessor`, `testRedactsAtAnyDepthAndInExtraFields`, `ContextNormalizerTest::objectsShowTheirPublicPropertiesAndHideSensitiveOnes`, `theKeysOfAnArrayInsideAnObjectAreCheckedAtEveryDepth`, `FullPipelineTest::noFormatWritesASecretThatAnObjectHolds` |
 | V16.4.1 log injection | 2 | every formatter writes control characters, line and paragraph separators and bidi controls as escapes; logfmt never lets a context key replace a record field; channel names are restricted to a safe set | prefer JSON or logfmt over pretty-printed JSON outside development | `EscaperTest`, `LineFormatterTest::testAMessageCannotEndTheLineOrForgeTheNext`, `LogfmtFormatterTest::testALineBreakInAValueCannotStartAForgedRecord`, `testContextCannotReplaceTheRecordFields`, `JsonFormatterTest::testValuesThatCouldBreakTheLineStayInside`, `ChannelLoggerTest::testRejectsNamesThatCouldBreakALogLine` |
-| V16.4.2 log protection | 2 | `RotatingFileHandler` creates directories with the configured permissions and deletes only files named `<base>-<date>.log` in its own date format | keep log directories out of the web root; choose permissions for the files' readers | `testTheDefaultDirectoryPermissionsAre0755`, `RotatingFileHandlerTest::testDeletesOnlyFilesItWrites` |
+| V16.4.2 log protection | 2 | `RotatingFileHandler` creates directories with the configured permissions and deletes only files named `<base>-<date>.log` in its own date format | give each rotating handler a directory or a base name of its own; keep log directories out of the web root; choose permissions for the files' readers | `testTheDefaultDirectoryPermissionsAre0755`, `RotatingFileHandlerTest::testDeletesOnlyFilesItWrites` |
 | V16.4.3 separate log system | 2 | `SocketSink` sends entries to a collector over TCP, UDP or a Unix socket and reconnects after a failed write | run the collector on a separate system | `testAFailedWriteClosesTheSocketSoTheNextOneReconnects`, `testAHostMayNameItsTransport` |
 | V16.5.2 external resource failures | 2 | a failing sink, handler, processor, sampler or callback never reaches the caller; `onFailure` receives a `DeliveryException` for each lost entry, those of a batch of `BufferedHandler` included | pass `onFailure` and count what it receives | `ChannelLoggerTest::testAHandlerThatThrowsDoesNotStopTheOthersAndIsReported`, `aCallbackThatThrowsDoesNotReachTheCaller`, `LostEntriesTest`, `ExceptionTest::testDeliveryFailuresAreRuntimeAndKeepWhatWasThrown` |
 
@@ -105,6 +105,8 @@ No secrets are committed: `kcode secret:scan` and its self-test run in CI.
   or response data, and add your own sensitive field names.
 - Mark sensitive properties of objects you log with `#[SensitiveField]`.
 - Pass `onFailure` and count lost entries.
+- Give each `RotatingFileHandler` a directory or a base name that no other
+  program or logger uses: it deletes old files by their name.
 - Keep log directories out of the web root; choose `directoryPermissions`
   for the files' readers.
 - Prefer JSON or logfmt for collectors; keep pretty-printed JSON for

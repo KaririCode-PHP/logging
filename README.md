@@ -286,7 +286,7 @@ final class Customer
 | Handler | Behaviour |
 |---|---|
 | `StreamHandler` | formats entries at or above its level and writes them to a sink |
-| `RotatingFileHandler` | `<base>-<date>.log`, a new file per day (`RotationPolicy`), keeps `maxFiles` of them and deletes the oldest files of that name pattern |
+| `RotatingFileHandler` | `<base>-<date>.log`, a new file per day (`RotationPolicy`), keeps `maxFiles` of them and deletes the oldest files of that name pattern, so use a directory or a base name of its own |
 | `FilterHandler` | passes a band of levels |
 | `BufferedHandler` | writes in batches, at once on an error (with the entries before it), on close and on destruction |
 | `FallbackHandler` | a second destination when the first loses the entry |
@@ -404,7 +404,7 @@ trace instead of an invented one.
 - A processor that throws is skipped, and a sampler that throws keeps the entry; neither is retried ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
 - A channel built in code redacts only when you give it a `SanitizationProcessor`; one built from configuration always does ([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
 - Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
-- Rotation knows its files by name, `<base>-<date>.log` in its own date format. It deletes no file with another name, but files of that name left by another logger are counted and deleted like its own: move them first, or use a new base path ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)). It follows the date, never the size of the file.
+- Rotation knows its files by name, `<base>-<date>.log` in its own date format. It deletes no file with another name, but it cannot tell who wrote a file of that name: those of another program are counted and deleted like its own. Give each rotating handler a directory or a base name that nothing else uses ([ADR-010](docs/adr/ADR-010-rotation-knows-its-files-by-name.md)). It follows the date, never the size of the file.
 - Every write happens in the call that logs. A collector that does not answer can hold each call for up to the `timeout` of `SocketSink`, and over UDP a write that succeeds does not prove that the record arrived.
 - `BufferedHandler` holds entries in memory: a process that is killed loses them, without a report. Inside a wrapping handler of your own, a failed batch reaches the failure callback once, with the entry that caused the write.
 - Samplers count and choose within one process: with ten workers, `AdaptiveSampler` allows ten times its target.
@@ -488,7 +488,7 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ## Documentation
 
 - [SPEC-001: KaririCode\Logging 4.0](docs/spec/SPEC-001-logging.md)
-- [Architecture decision records](docs/adr) (9)
+- [Architecture decision records](docs/adr) (10)
 - [QD-V480-COMPLIANCE: kariricode/logging](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/logging](docs/quality/QD-V460-COMPLIANCE.md)
 - [QD-V433-COMPLIANCE: kariricode/logging 4.0.0](docs/quality/QD-V433-COMPLIANCE.md)

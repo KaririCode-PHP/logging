@@ -99,7 +99,7 @@ that holds a sensitive name is replaced by its redacted public data.
 | Type | Behaviour |
 |---|---|
 | StreamHandler | formats entries at or above its level and writes them to its sink |
-| RotatingFileHandler | `<base>-<date>.log`; on a new date closes the old file and deletes the oldest of its own files beyond `maxFiles`, counting the current one |
+| RotatingFileHandler | `<base>-<date>.log`; on a new date closes the old file and deletes the oldest files of that name pattern beyond `maxFiles`, counting the current one (ADR-010) |
 | FilterHandler | a band `[minimumLevel, maximumLevel]`; an empty band is rejected (2990) |
 | BufferedHandler | flushes at `bufferSize`, on an entry at `flushLevel` or above, on `close()` and on destruction; `flush()` writes all and reports loss; each entry it could not write reaches `onFailure` |
 | FallbackHandler | the fallback writes what the primary does not want, does not write or throws on |
