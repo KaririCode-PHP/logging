@@ -6,7 +6,7 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [5.2.1] — 2026-12-28
+## [5.3.0] — 2026-12-28
 
 ### Security
 
@@ -45,6 +45,14 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **`kariricode/exception` ^3.0 is required.** 2.x is no longer accepted, because its support ends.
+  Exception 3.0 changes no class, family, code or message of the exceptions of this package. Only code that
+  uses `InvalidCodeBlockException`, `InvalidErrorCodeTableException` or `InvalidFailureException` of
+  `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
+  built by a named constructor. See its
+  [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
+  An application that also uses `kariricode/configurator` needs 7.1 or later, the first version for
+  Exception 3.
 - Redaction compares a field name with fewer endings, so an entry costs less to write
   than in 5.2.0. The names it matches are the same.
 - `RotatingFileHandler` is documented as it works: it deletes old files by their name,

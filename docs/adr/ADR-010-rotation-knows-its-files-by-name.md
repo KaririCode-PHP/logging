@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted — V5.2.1. Amends ADR-005.
+Accepted — V5.3.0. Amends ADR-005.
 
 ## Date
 
