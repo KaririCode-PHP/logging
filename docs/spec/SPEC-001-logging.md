@@ -103,7 +103,7 @@ that holds a sensitive name is replaced by its redacted public data.
 | RotatingFileHandler | `<base>-<date>.log`; on a new date closes the old file and deletes the oldest files of that name pattern beyond `maxFiles`, counting the current one (ADR-010) |
 | FilterHandler | a band `[minimumLevel, maximumLevel]`; an empty band is rejected (2990) |
 | BufferedHandler | flushes at `bufferSize`, on an entry at `flushLevel` or above, on `close()` and on destruction; `flush()` writes all and reports loss; each entry it could not write reaches `onFailure` |
-| FallbackHandler | the fallback writes what the primary does not want, does not write or throws on |
+| FallbackHandler | the fallback writes what the primary does not want, does not write or throws on; not what a `BufferedHandler` as primary loses later |
 | StreamSink | lazy open, directory creation for plain paths, exclusive lock per write, writing modes a, w, c, x (with b) |
 | SocketSink | lazy connect with timeout, optional persistence, reconnect after a failed write |
 | StdoutSink | `php://stdout` or `php://stderr`, opened lazily |

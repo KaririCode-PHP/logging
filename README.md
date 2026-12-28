@@ -403,12 +403,13 @@ trace instead of an invented one.
 ## Limits
 
 - Logging never fails the caller: a broken destination loses entries, not requests, and the loss reaches only the failure callback, if one is given ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
-- A processor that throws is skipped, and a sampler that throws keeps the entry; neither is retried ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
+- A processor that throws is skipped, and a sampler that throws keeps the entry; neither is retried. When the processor that fails is a redaction of your own, the entry is written without it, so catch its failures inside it ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
 - A channel built in code redacts only when you give it a `SanitizationProcessor`; one built from configuration always does ([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
 - Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
 - Rotation knows its files by name, `<base>-<date>.log` in its own date format. It deletes no file with another name, but it cannot tell who wrote a file of that name: those of another program are counted and deleted like its own. Give each rotating handler a directory or a base name that nothing else uses ([ADR-010](docs/adr/ADR-010-rotation-knows-its-files-by-name.md)). It follows the date, never the size of the file.
-- Every write happens in the call that logs. A collector that does not answer can hold each call for up to the `timeout` of `SocketSink`, and over UDP a write that succeeds does not prove that the record arrived.
+- Every write happens in the call that logs. A collector that does not answer can hold each call for up to the `timeout` of `SocketSink`, and a write that succeeds does not prove that the record arrived: over UDP nothing tells, and over TCP the first record after the collector closed the connection is lost without a report.
 - `BufferedHandler` holds entries in memory: a process that is killed loses them, without a report. Inside a wrapping handler of your own, a failed batch reaches the failure callback once, with the entry that caused the write.
+- A `BufferedHandler` belongs around a `FallbackHandler`, not inside it: the entries that a buffer inside held and lost reach the failure callback, not the fallback.
 - Samplers count and choose within one process: with ten workers, `AdaptiveSampler` allows ten times its target.
 - There is no HTTP, chat, database or syslog-format destination: a collector does that work, or a `Handler` of yours.
 

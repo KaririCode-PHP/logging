@@ -21,7 +21,10 @@ use Throwable;
  * when both fail; an exception from the fallback reaches the channel
  * logger, which reports it.
  *
- * Preconditions: none.
+ * Preconditions: the primary holds no BufferedHandler. A buffer accepts
+ * entries that it may lose later, when the fallback can no longer take
+ * them: `onFailure` hears of them, but the fallback does not write them.
+ * Put the buffer around this handler instead.
  *
  * Thread-safety: immutable; both handlers keep their own state.
  *

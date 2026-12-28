@@ -44,8 +44,8 @@ follows [Semantic Versioning](https://semver.org/).
 - The tests of the security paths form the `fail-closed` group; `composer security` runs it.
 - Adopt signed KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule
   (Specification 4.10.1, §13, E-099), replacing the abandoned dependency without
-  changing the remaining locked tools or existing quality thresholds. No runtime
-  or performance baseline changes.
+  changing the remaining locked tools or existing quality thresholds. The
+  instruction baseline was measured again on PHP 8.4.28.
 
 ### Documentation
 
