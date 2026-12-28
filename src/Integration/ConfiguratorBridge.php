@@ -14,6 +14,7 @@ use KaririCode\Logging\Core\ChannelRegistry;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\DeliveryException;
+use KaririCode\Logging\Exception\InvalidLevelException;
 use KaririCode\Logging\Core\Formatter\JsonFormatter;
 use KaririCode\Logging\Core\Formatter\LineFormatter;
 use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
@@ -60,9 +61,8 @@ use KaririCode\Logging\ValueObject\RotationPolicy;
  * choose its place, or register another under that name; a channel that must
  * write raw values is built in code, with ChannelLogger.
  *
- * Preconditions: every key holds the type shown; ConfigurationException
- * (or InvalidLevelException for a level name) otherwise, while loggers are
- * built.
+ * Preconditions: every key holds the type shown, and every `level` is a
+ * PSR-3 name; ConfigurationException otherwise, while loggers are built.
  *
  * Thread-safety: immutable; withProcessor() returns a new bridge.
  *
@@ -172,7 +172,7 @@ final readonly class ConfiguratorBridge
     /** @param array<array-key, mixed> $definition */
     public function channel(string $name, array $definition): ChannelConfig
     {
-        $level = LogLevel::fromPsr3String(self::text(definition: $definition, key: 'level', default: 'debug', channel: $name));
+        $level = self::level($definition, $name);
         $names = self::items(definition: $definition, key: 'processors', channel: $name);
         $handlers = [];
         $processors = [];
@@ -210,7 +210,7 @@ final readonly class ConfiguratorBridge
     {
         $type = self::text(definition: $definition, key: 'type', default: '', channel: $channel);
         $formatter = self::formatter(self::text(definition: $definition, key: 'formatter', default: 'json', channel: $channel), $channel);
-        $level = isset($definition['level']) ? LogLevel::fromPsr3String(self::text(definition: $definition, key: 'level', default: 'debug', channel: $channel)) : $channelLevel;
+        $level = isset($definition['level']) ? self::level($definition, $channel) : $channelLevel;
 
         if ($type === 'rotating') {
             return new RotatingFileHandler(
@@ -314,6 +314,16 @@ final readonly class ConfiguratorBridge
         }
 
         return $value;
+    }
+
+    /** @param array<array-key, mixed> $definition */
+    private static function level(array $definition, string $channel): LogLevel
+    {
+        try {
+            return LogLevel::fromPsr3String(self::text(definition: $definition, key: 'level', default: 'debug', channel: $channel));
+        } catch (InvalidLevelException $exception) {
+            throw ConfigurationException::levelNotAPsr3Name($channel, $exception);
+        }
     }
 
     /** @param array<array-key, mixed> $definition */

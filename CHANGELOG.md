@@ -21,6 +21,9 @@ follows [Semantic Versioning](https://semver.org/).
   Before, a failed batch was reported once, or not at all.
 - `RateSampler` and `AdaptiveSampler` keep every entry with an exception, also when
   `ExceptionProcessor` runs in the channel.
+- An unknown `level` in the configuration of a channel or handler throws
+  `ConfigurationException` (LOG_2923), which names the channel and the key. Before, it
+  was an `InvalidLevelException` that named neither; it is now the previous exception.
 
 ### Changed
 

@@ -137,7 +137,7 @@ failure.
 Each named constructor states one rule (ADR-008): 2923 has
 `channelsNotAMap()`, `defaultNotAChannel()`, `processorNotNamed()`,
 `processorFactoryInvalid()`, `definitionNotAMap()`, `settingNotAList()`,
-`settingNotAString()` and `settingNotAnInteger()`; 2990 has one per
+`settingNotAString()`, `settingNotAnInteger()` and `levelNotAPsr3Name()`; 2990 has one per
 setting (`bufferSizeBelowOne()`, `streamModeInvalid()`,
 `sampleRateOutOfRange()`…), with the class in `$component`; 2911, 2920,
 2921, 2922, 2901 and 2902 no longer repeat the rejected name or number
@@ -157,7 +157,8 @@ value are deprecated until 6.0.0.
   `ExceptionProcessor` puts in its place.
 - ConfiguratorBridge: `registry(['default' => …, 'channels' => [name =>
   ['level', 'handlers' => [['type', 'path', 'formatter', 'level',
-  'max_files', 'host', 'port']], 'processors' => [names]]]])`.
+  'max_files', 'host', 'port']], 'processors' => [names]]]])`. A `level`
+  that is not a PSR-3 name is refused (2923).
 
 ## 10. ARFA 1.3 and Spec V4.3.3
 

@@ -23,6 +23,7 @@ use KaririCode\Logging\Core\Processor\TraceContextProcessor;
 use KaririCode\Logging\Tests\Unit\Double\Temporary;
 use KaririCode\Logging\ValueObject\LogEntry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -259,12 +260,33 @@ final class ConfiguratorBridgeTest extends TestCase
         }
     }
 
-    #[Test]
-    public function anUnknownLevelNameIsALevelError(): void
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function unknownLevels(): iterable
     {
-        $this->expectException(InvalidLevelException::class);
+        yield 'of a channel' => [['level' => 'verbose']];
+        yield 'of a channel, empty' => [['level' => '']];
+        yield 'of a stream handler' => [['handlers' => [['type' => 'stdout', 'level' => 'verbose']]]];
+        yield 'of a rotating handler' => [['level' => 'info', 'handlers' => [['type' => 'rotating', 'path' => '/tmp/x', 'level' => 'verbose']]]];
+        yield 'of a handler, empty' => [['handlers' => [['type' => 'null', 'level' => '']]]];
+    }
 
-        new ConfiguratorBridge()->channel('app', ['level' => 'verbose']);
+    /** @param array<string, mixed> $definition */
+    #[DataProvider('unknownLevels')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function anUnknownLevelNameIsRefusedAndNeverReplaced(array $definition): void
+    {
+        try {
+            new ConfiguratorBridge()->registry(['channels' => ['app' => $definition]]);
+            self::fail('expected ConfigurationException');
+        } catch (ConfigurationException $e) {
+            self::assertSame(LogCode::InvalidDefinition, $e->errorCode);
+            self::assertSame('app', $e->channel);
+            self::assertSame('level', $e->key);
+            self::assertStringContainsString('"level" must be a PSR-3 level', $e->getMessage());
+            self::assertStringNotContainsString('verbose', $e->getMessage());
+            self::assertInstanceOf(InvalidLevelException::class, $e->getPrevious());
+        }
     }
 
     #[Test]
