@@ -357,6 +357,17 @@ final class SanitizationProcessorTest extends TestCase
     }
 
     #[Test]
+    public function findingAnObjectWithNothingToRedactAgainCostsNoItems(): void
+    {
+        $shop = (object) ['name' => 'web', 'days' => range(1, 100)];
+        $orders = array_fill(0, 6_000, $shop);
+
+        $entry = new SanitizationProcessor(['iban'])->process(Entries::at(context: ['orders' => $orders, 'last' => ['iban' => 'DE89', 'id' => 7]]));
+
+        self::assertSame(['orders' => $orders, 'last' => ['iban' => '***', 'id' => 7]], $entry->context);
+    }
+
+    #[Test]
     #[Group('fail-closed')]
     public function pastTenThousandItemsNestedValuesAreReplacedUnread(): void
     {

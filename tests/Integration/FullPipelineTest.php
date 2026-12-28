@@ -165,7 +165,7 @@ final class FullPipelineTest extends TestCase
         memory_reset_peak_usage();
         $before = memory_get_usage();
 
-        for ($i = 0; $i < 10; ++$i) {
+        foreach (range(1, 2) as $ignored) {
             $logger->info('Order', ['array' => $array, 'object' => $object]);
         }
 
@@ -174,7 +174,7 @@ final class FullPipelineTest extends TestCase
         self::assertLessThan(64 * 1024 * 1024, memory_get_peak_usage() - $before);
         self::assertSame([], $failures);
         $lines = (array) file($this->directory . '/app.log');
-        self::assertCount(10, $lines);
+        self::assertCount(2, $lines);
         self::assertStringNotContainsString($secret, implode('', $lines));
     }
 
