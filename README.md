@@ -364,7 +364,7 @@ fallback are not settings: build those channels in code, or give
 
 The two packages meet through PSR-3, the W3C `traceparent` string and
 callbacks, never through each other's classes (Specification §31):
-kariricode/observability 6.0 gives the trace of the active span to
+kariricode/observability 7.1 or later gives the trace of the active span to
 `TraceContextProcessor`, writes its own entries through this logger with
 `logging.application_logger`, and reads the figures of `ObservabilityBridge` as
 gauges.

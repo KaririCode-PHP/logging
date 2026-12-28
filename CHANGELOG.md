@@ -20,8 +20,8 @@ follows [Semantic Versioning](https://semver.org/).
   large graph could take all memory (CWE-770).
 - `SanitizationProcessor` names an array that holds itself through a PHP reference
   `[circular array]`. Before, such an array was written again on each path.
-- `LogfmtFormatter` writes a map under a key longer than 1,000 bytes as JSON. Before,
-  each pair of the map repeated the key, and one entry could take all memory (CWE-770).
+- `LogfmtFormatter` bounds the size of one entry (CWE-770): it writes a map under a key
+  longer than 1,000 bytes as JSON.
 - Redaction by key name now reaches every key inside an object of the context,
   arrays included, at any depth (CWE-532). Update if your application logs objects.
 - The names you add to `SanitizationProcessor` also apply inside objects. An object
@@ -51,8 +51,8 @@ follows [Semantic Versioning](https://semver.org/).
   `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
   built by a named constructor. See its
   [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
-  An application that also uses `kariricode/configurator` needs 7.1 or later, the first version for
-  Exception 3.
+  An application that also uses `kariricode/configurator` or `kariricode/observability` needs 7.1 or
+  later of it: both accept Exception 3 from that version on.
 - Redaction compares a field name with fewer endings, so an entry costs less to write
   than in 5.2.0. The names it matches are the same.
 - `RotatingFileHandler` is documented as it works: it deletes old files by their name,
