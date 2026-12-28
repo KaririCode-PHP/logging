@@ -11,6 +11,7 @@ use KaririCode\Logging\Exception\InvalidTraceContextException;
 use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Exception\LoggingException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\InvalidArgumentException;
@@ -107,6 +108,7 @@ final class ExceptionTest extends TestCase
         self::assertStringContainsString('RuntimeException@anonymous\u0000', $message);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function quotedNamesCannotForgeALogLine(): void
     {

@@ -11,6 +11,7 @@ use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Integration\ConfiguratorBridge;
 use KaririCode\Logging\Integration\LoggingConfigProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -79,6 +80,7 @@ final class ConfiguratorEntryTest extends TestCase
         $registry->get('unlisted');
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aWrongTypeIsRefusedByTheSchemaAtTheTopAndByTheBridgeInsideAChannel(): void
     {

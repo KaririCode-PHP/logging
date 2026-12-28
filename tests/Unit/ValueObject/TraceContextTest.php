@@ -9,6 +9,7 @@ use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\ValueObject\TraceContext;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -37,6 +38,7 @@ final class TraceContextTest extends TestCase
     }
 
     #[DataProvider('invalidTraceIds')]
+    #[Group('fail-closed')]
     #[Test]
     public function rejectsTraceIdsW3cDoesNotAllow(string $traceId): void
     {
@@ -56,6 +58,7 @@ final class TraceContextTest extends TestCase
     }
 
     #[DataProvider('invalidSpanIds')]
+    #[Group('fail-closed')]
     #[Test]
     public function rejectsSpanIdsW3cDoesNotAllow(string $spanId): void
     {
@@ -123,6 +126,7 @@ final class TraceContextTest extends TestCase
     }
 
     #[DataProvider('unusableTraceparents')]
+    #[Group('fail-closed')]
     #[Test]
     public function anUnusableTraceparentGivesNull(string $header): void
     {

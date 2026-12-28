@@ -166,6 +166,7 @@ final class FullPipelineTest extends TestCase
         self::assertSame([], $failures);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aLineBreakInAMessageStaysInsideItsRecord(): void
     {

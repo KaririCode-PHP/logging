@@ -8,6 +8,7 @@ use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Core\Formatter\ContextNormalizer;
 use KaririCode\Logging\Core\Formatter\JsonFormatter;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -46,6 +47,7 @@ final class JsonFormatterTest extends TestCase
         self::assertStringNotContainsString('trace_id', new JsonFormatter(includeTraceFields: false)->format($entry));
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function valuesThatCouldBreakTheLineStayInside(): void
     {

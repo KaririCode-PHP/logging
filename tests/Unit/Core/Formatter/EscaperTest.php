@@ -7,6 +7,7 @@ namespace KaririCode\Logging\Tests\Unit\Core\Formatter;
 use KaririCode\Logging\Core\Formatter\Escaper;
 use KaririCode\Logging\Core\Formatter\StackFrame;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -40,6 +41,7 @@ final class EscaperTest extends TestCase
     }
 
     #[DataProvider('unsafeCharacters')]
+    #[Group('fail-closed')]
     #[Test]
     public function unsafeCharactersAreWrittenAsEscapes(string $text, string $escaped): void
     {

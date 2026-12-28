@@ -7,6 +7,7 @@ namespace KaririCode\Logging\Tests\Unit\Core\Formatter;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -42,6 +43,7 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aLineBreakInAValueCannotStartAForgedRecord(): void
     {
@@ -69,6 +71,7 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function contextCannotReplaceTheRecordFields(): void
     {
@@ -93,6 +96,7 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function keysKeepOnlySafeCharacters(): void
     {

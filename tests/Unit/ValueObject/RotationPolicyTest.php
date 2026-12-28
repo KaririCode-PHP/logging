@@ -8,6 +8,7 @@ use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\ValueObject\RotationPolicy;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -51,6 +52,7 @@ final class RotationPolicyTest extends TestCase
     }
 
     #[DataProvider('unusableFormats')]
+    #[Group('fail-closed')]
     #[Test]
     public function rejectsFormatsThatCannotNameAFileOrBeReadBack(string $format): void
     {

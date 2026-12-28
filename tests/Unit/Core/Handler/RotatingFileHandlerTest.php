@@ -12,6 +12,7 @@ use KaririCode\Logging\Core\Handler\RotatingFileHandler;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\Temporary;
 use KaririCode\Logging\ValueObject\RotationPolicy;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -79,6 +80,7 @@ final class RotatingFileHandlerTest extends TestCase
         self::assertSame(['app-2026-11-25.log', 'app-2026-11-27.log', 'app-2026-11-28.log'], Temporary::listing($this->directory));
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function deletesOnlyFilesItWrites(): void
     {

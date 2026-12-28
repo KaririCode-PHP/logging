@@ -478,7 +478,7 @@ the configs committed at the root. Install once the release that
 composer install     # the runtime dependencies, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the three suites, mutation
-composer security    # validate, audit of both locks, secret scan
+composer security    # validate, audit of both locks, secret scan, fail-closed suite
 composer perf-cachegrind  # the instructions of one log call, where Valgrind is installed (ADR-008)
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ```

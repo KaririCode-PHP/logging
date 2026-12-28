@@ -18,7 +18,7 @@ cd logging
 composer install     # the runtime dependencies, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/ (ADR-003)
 composer check       # cs-check, phpstan, psalm, complexity, the three suites, mutation
-composer security    # validate, audit of both locks, secret scan
+composer security    # validate, audit of both locks, secret scan, fail-closed suite
 ```
 
 ## Quality Gates
@@ -32,7 +32,8 @@ composer security    # validate, audit of both locks, secret scan
 | PER Coding Style | `composer cs-check` (`composer cs-fix` to apply) | 0 files to fix |
 | Complexity (§13) | `composer complexity` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4; `tools/complexity-baseline.json` may only shrink |
 | Mutation testing | `composer mutation` | MSI ≥ 80 and covered MSI ≥ 80 |
-| Security | `composer security` | valid manifest and lock, no advisories in either lock, no secrets |
+| Security | `composer security` | valid manifest and lock, no advisories in either lock, no secrets, fail-closed suite OK |
+| Fail-closed suite (§24.2) | `kcode test --group=fail-closed` | OK: each injected fault or hostile input is refused |
 | SBOM | `composer sbom` | CycloneDX 1.5 written to `sbom.cdx.json` |
 
 A surviving mutant is either killed with a test or documented as equivalent

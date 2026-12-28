@@ -66,6 +66,7 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertStringContainsString('audit.NOTICE: Role changed {"password":"***"}', (string) file_get_contents($this->directory . '/audit.log'));
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function withoutDefaultUnknownNamesAreRejected(): void
     {
@@ -160,6 +161,7 @@ final class ConfiguratorBridgeTest extends TestCase
         $base->channel('app', ['processors' => ['request']]);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aFactoryMustReturnAProcessor(): void
     {
@@ -186,6 +188,7 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertSame([LogCode::EntryNotWritten, LogCode::EntryNotWritten], $failures);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function unknownNamesAreReported(): void
     {
@@ -211,6 +214,7 @@ final class ConfiguratorBridgeTest extends TestCase
         }
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function definitionsOfTheWrongShapeAreReported(): void
     {
@@ -239,6 +243,7 @@ final class ConfiguratorBridgeTest extends TestCase
         }
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function theNamespaceItselfMustHaveTheRightShape(): void
     {
@@ -354,6 +359,7 @@ final class ConfiguratorBridgeTest extends TestCase
     }
 
     /** @param array<string, mixed> $definition */
+    #[Group('fail-closed')]
     #[Test]
     #[DataProvider('channelsThatDoNotNameRedaction')]
     public function aChannelRedactsSecretsWithoutNamingTheProcessor(array $definition): void
@@ -379,6 +385,7 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertStringContainsString('sqlite::memory:', $written);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function redactionRunsAfterTheProcessorsThatAddFields(): void
     {
