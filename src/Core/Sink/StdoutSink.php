@@ -61,7 +61,7 @@ final class StdoutSink implements Sink
             $this->stream = $stream;
         }
 
-        return StreamWriter::writeAll($this->stream, $data);
+        return StreamWriter::write($this->stream, $data) === strlen($data);
     }
 
     #[\Override]

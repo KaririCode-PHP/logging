@@ -70,7 +70,7 @@ final class SocketSink implements Sink
     {
         $socket = $this->connect();
 
-        if ($socket !== null && StreamWriter::writeAll($socket, $data)) {
+        if ($socket !== null && StreamWriter::write($socket, $data) === strlen($data)) {
             return true;
         }
 

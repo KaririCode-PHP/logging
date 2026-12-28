@@ -11,6 +11,8 @@ use KaririCode\Logging\Core\Sink\StreamSink;
 use KaririCode\Logging\Core\Sink\StreamWriter;
 use KaririCode\Logging\Tests\Unit\Double\ChunkedStream;
 use KaririCode\Logging\Tests\Unit\Double\Temporary;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -140,18 +142,18 @@ final class StreamSinkTest extends TestCase
     }
 
     #[Test]
-    public function streamWriterWritesEveryByteOrReportsFailure(): void
+    public function streamWriterWritesEveryByteOrTellsHowManyWentThrough(): void
     {
         $memory = fopen('php://memory', 'w+');
         $readOnly = fopen('php://memory', 'r');
         self::assertIsResource($memory);
         self::assertIsResource($readOnly);
 
-        self::assertTrue(StreamWriter::writeAll($memory, str_repeat('a', 100_000)));
-        self::assertTrue(StreamWriter::writeAll($memory, ''));
+        self::assertSame(100_000, StreamWriter::write($memory, str_repeat('a', 100_000)));
+        self::assertSame(0, StreamWriter::write($memory, ''));
         rewind($memory);
         self::assertSame(100_000, strlen((string) stream_get_contents($memory)));
-        self::assertFalse(StreamWriter::writeAll($readOnly, 'x'));
+        self::assertSame(0, StreamWriter::write($readOnly, 'x'));
 
         fclose($memory);
         fclose($readOnly);
@@ -250,7 +252,7 @@ final class StreamSinkTest extends TestCase
         $stream = fopen('chunked://sink', 'w');
         self::assertIsResource($stream);
 
-        self::assertTrue(StreamWriter::writeAll($stream, 'one record, written in pieces'));
+        self::assertSame(29, StreamWriter::write($stream, 'one record, written in pieces'));
         self::assertSame('one record, written in pieces', ChunkedStream::$written);
         fclose($stream);
     }
@@ -262,7 +264,7 @@ final class StreamSinkTest extends TestCase
         $stream = fopen('chunked://sink', 'w');
         self::assertIsResource($stream);
 
-        self::assertFalse(StreamWriter::writeAll($stream, 'nothing goes through'));
+        self::assertSame(0, StreamWriter::write($stream, 'nothing goes through'));
         self::assertSame('', ChunkedStream::$written);
         fclose($stream);
     }
@@ -276,5 +278,50 @@ final class StreamSinkTest extends TestCase
 
         self::assertFileDoesNotExist($this->directory . '/never.log');
         self::assertSame(0, $sink->failures());
+    }
+
+    /** @return iterable<string, array{int, string}> the bytes that fit before the disk is full, and what the stream holds in the end */
+    public static function fullDisks(): iterable
+    {
+        yield 'half a record' => [4, "firs\nthird\n"];
+        yield 'nothing' => [0, "third\n"];
+        yield 'a whole line of two' => [6, "first\nthird\n"];
+        yield 'a break and part of the second record' => [8, "first\nse\nthird\n"];
+    }
+
+    #[DataProvider('fullDisks')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aRecordAfterABrokenOneStartsOnItsOwnLine(int $space, string $written): void
+    {
+        ChunkedStream::register(chunk: 100, space: $space);
+        $sink = new StreamSink(path: 'chunked://sink', useLocking: false);
+
+        self::assertFalse($sink->write("first\nsecond\n"));
+        ChunkedStream::leave(0);
+        self::assertFalse($sink->write("lost\n"));
+        ChunkedStream::leave(100);
+        self::assertTrue($sink->write("third\n"));
+
+        self::assertSame($written, ChunkedStream::$written);
+        self::assertSame(2, $sink->failures());
+        ChunkedStream::leave(100);
+        self::assertTrue($sink->write("fourth\n"));
+        self::assertSame($written . "fourth\n", ChunkedStream::$written);
+    }
+
+    #[Test]
+    public function aLineBreakThatAloneFitEndsTheBrokenRecord(): void
+    {
+        ChunkedStream::register(chunk: 100, space: 4);
+        $sink = new StreamSink(path: 'chunked://sink', useLocking: false);
+        $sink->write("first\n");
+        ChunkedStream::leave(1);
+
+        self::assertFalse($sink->write("second\n"));
+        ChunkedStream::leave(100);
+        self::assertTrue($sink->write("third\n"));
+
+        self::assertSame("firs\nthird\n", ChunkedStream::$written);
     }
 }

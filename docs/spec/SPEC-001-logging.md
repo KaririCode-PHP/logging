@@ -109,7 +109,8 @@ that holds a sensitive name is replaced by its redacted public data.
 | StdoutSink | `php://stdout` or `php://stderr`, opened lazily |
 
 Sinks complete partial writes (`StreamWriter`) and return false on
-failure.
+failure. After a record written in part, `StreamSink` starts the next one
+with a line break.
 
 ## 8. Error Model
 
