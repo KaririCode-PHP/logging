@@ -2,7 +2,7 @@
 
 ## Architecture
 
-```
+```text
 Application ── PSR-3 ──► Logger ─── channel('audit') ──► ChannelRegistry
                            │
                            ▼
@@ -34,4 +34,5 @@ Application ── PSR-3 ──► Logger ─── channel('audit') ──► C
 | [ADR-009](adr/ADR-009-redaction-is-not-optional-in-configuration.md) | Redaction is not optional in configuration |
 | [SPEC-001](spec/SPEC-001-logging.md) | Component specification |
 | [QD-V480-COMPLIANCE](quality/QD-V480-COMPLIANCE.md) | Measured gate results of 5.1.0 against Specification 4.8.1 |
+| [QD-V460-COMPLIANCE](quality/QD-V460-COMPLIANCE.md) | Quality record against Specification 4.6 |
 | [QD-V433-COMPLIANCE](quality/QD-V433-COMPLIANCE.md) | Quality record against Spec V4.3.3 |

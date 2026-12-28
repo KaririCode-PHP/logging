@@ -10,14 +10,20 @@
 
 Structured PSR-3 logging with channels, processors, sampling and redaction, in output that cannot forge records.
 
-Structured logging behind PSR-3: each call becomes an immutable entry that goes
-through processors (trace context, host, memory, redaction, exceptions), an
-optional sampler and the handlers that want it, which format it as JSON, a line
-for people or logfmt and write it to files, sockets or standard output. Logging
-never fails the code that logs, and no field can forge a record.
+Logs are read long after the call, by people and by collectors, and three things
+spoil them: a value with a line break that looks like a second record, a password
+nobody meant to write, and a full disk that turns into a failed request. This
+library handles the three behind the PSR-3 interface that your code and your
+dependencies already accept.
+
+Use it to give an API one JSON record per event with its trace ID, to keep an
+audit channel apart from the debug noise, to rotate the log files of a worker, or
+to send records to a collector with a local file behind it. It needs no framework
+and no running service: files and standard output are enough.
 
 ## Contents
 
+- [Overview](#overview)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -40,27 +46,99 @@ never fails the code that logs, and no field can forge a record.
 - [Changelog](#changelog)
 - [License](#license)
 
+## Overview
+
+A log call becomes an immutable entry. The entry goes through the processors of
+its channel, which add or redact fields, then through a sampler, which may drop
+routine entries, and then to every handler that wants its level. A handler formats
+the entry and writes it to a sink. You build a channel in code, or describe it in
+configuration, and pass it wherever a `Psr\Log\LoggerInterface` is expected.
+
+| You want to | Use | See |
+|---|---|---|
+| give a collector one JSON record per event | the JSON formatter on standard output or a file | [Usage](#usage) |
+| keep audit entries apart from application logs | one channel for each | [Channels](#channels) |
+| find every record of one request | the trace context of its `traceparent` header | [Processors](#processors) |
+| keep passwords and card numbers out of the logs | redaction by key name and by attribute | [Processors](#processors) |
+| keep 14 days of files and delete the older ones | the rotating file handler | [Handlers and sinks](#handlers-and-sinks) |
+| keep logging when the collector is down | a fallback handler: socket first, file second | [Handlers and sinks](#handlers-and-sinks) |
+| log 1% of the debug entries and every error | a sampler | [Sampling and configuration](#sampling-and-configuration) |
+| choose levels and destinations for each environment | channels from configuration | [Sampling and configuration](#sampling-and-configuration) |
+| count the entries that were lost | the failure callback or the metered handler | [Channels](#channels) |
+
+**Boundaries.** The library writes records; it does not store, search or alert on
+them. The application decides what it logs, runs the collector and protects the
+files. Spans and metrics belong to
+[`kariricode/observability`](https://github.com/KaririCode-PHP/observability),
+which can supply the trace of the current span; catching uncaught errors belongs to
+[`kariricode/error-handling`](https://github.com/KaririCode-PHP/error-handling),
+which reports them to any PSR-3 logger.
+
 ## Features
 
-- PSR-3 loggers per channel, a facade with named channels, a factory
-  and a registry; `psr/log-implementation` 3.0.
-- Processors: W3C trace context (with `traceparent` parsing), Unix
-  milliseconds, host and process, memory, structured exceptions, and
-  redaction of secrets and personal data by key name.
-- Handlers: stream, daily rotating file with safe pruning, level band
-  filter, buffer that writes the context of an error with it, fallback.
-- Sinks: files and stream wrappers under a lock, TCP, UDP and Unix
-  sockets, standard output or error; partial writes are completed.
-- Formatters: JSON Lines, a human line, logfmt — every field escaped so
-  a line break or a bidi control in a value cannot start a forged
-  record (CWE-117).
-- Samplers: per-level rates and an adaptive rate that follows volume;
-  errors and exceptions are always kept.
-- Bridges: channels from configuration (`ConfigProvider` of
-  kariricode/contract), a contract `Core\Processor\Pipeline` over the
-  context, handler metrics for an observability system.
-- Coded exceptions (LOG 2900–2999); a failure callback for every entry
-  a handler loses.
+**Loggers**
+
+- **PSR-3 channels.** Each channel has its own minimum level, processors, sampler
+  and handlers. A facade writes to a default channel and gives the others by name;
+  a registry holds channels you built, and a factory builds them on first use.
+  A null logger discards everything. [Channels](#channels)
+- **Failures.** A handler, processor or sampler that breaks never throws into the
+  code that logs. A callback receives each failure and its entry.
+  [Channels](#channels)
+
+**What a record carries**
+
+- **Trace.** The IDs of W3C Trace Context, from a `traceparent` header or a tracer.
+  [Processors](#processors)
+- **Environment.** Host, process, PHP version, memory and Unix milliseconds, each
+  one optional. [Processors](#processors)
+- **Exceptions.** Class, message, location, frames and causes as structured data.
+  [Processors](#processors)
+- **Redaction.** Secrets and personal data by key name, at any depth, with your own
+  names added; object properties by name or with an attribute. Always on for channels
+  built from configuration, your choice for channels built in code.
+  [Processors](#processors)
+
+**Where it goes**
+
+| Destination | What to know |
+|---|---|
+| File or PHP stream | creates the directory and locks the file while it writes, so several processes can share it |
+| Rotating file | one file per day by default, or per period of your date format; deletes only files it wrote |
+| Standard output or error | for containers and process managers |
+| Socket | TCP, UDP or Unix; connects again after a failure |
+
+Around a destination you can put a band of levels, a buffer that writes in batches
+and at once on an error, a fallback, or a meter. [Handlers and sinks](#handlers-and-sinks)
+
+**How it is written**
+
+- **Formats.** JSON Lines for collectors, logfmt for key-value tools and a line for
+  people. Each one escapes control characters and bidi controls, so a value cannot
+  start a forged record (CWE-117). [Formatters](#formatters)
+- **Any value.** Dates, enums, exceptions, objects and cycles become plain data, with
+  limits on depth and length. [Formatters](#formatters)
+
+**Volume**
+
+- **Sampling.** A fixed share for each level, or a share that adapts to a target per
+  second. Both keep every error and every entry with an exception.
+  [Sampling](#sampling-and-configuration)
+
+**Integrations**, each optional
+
+- **Configuration.** Channels from a plain array, or from
+  `kariricode/configurator`, for which the package declares its namespace and defaults.
+  [From kariricode/configurator](#from-kariricodeconfigurator)
+- **Observability.** Entries written and lost, by level, with write times, for any
+  metrics system; `kariricode/observability` reads them as gauges.
+  [With kariricode/observability](#with-kariricodeobservability)
+- **Processor pipeline.** A pipeline of `kariricode/processor-pipeline`, or any
+  processor of `kariricode/contract`, cleans the context before it is written.
+  [ADR-007](docs/adr/ADR-007-bridges-on-contracts.md)
+- **Extension points.** Your own handler, sink, formatter, processor or sampler is a
+  class that implements the interface of `src/Contract`.
+  [SPEC-001](docs/spec/SPEC-001-logging.md)
 
 ## Requirements
 
@@ -76,27 +154,49 @@ composer require kariricode/logging
 ## Usage
 
 ```php
+<?php
+
+declare(strict_types=1);
+
+require 'vendor/autoload.php';
+
 use KaririCode\Logging\Core\ChannelLogger;
 use KaririCode\Logging\Core\Formatter\JsonFormatter;
 use KaririCode\Logging\Core\Handler\StreamHandler;
-use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Core\Processor\{ExceptionProcessor, SanitizationProcessor, TraceContextProcessor};
-use KaririCode\Logging\Core\Sink\StdoutSink;
+use KaririCode\Logging\Core\Sink\StreamSink;
+use KaririCode\Logging\Enum\LogLevel;
+
+$file = sys_get_temp_dir() . '/kariricode-logging-usage.log';
 
 $logger = new ChannelLogger(
     channel: 'payments',
-    handlers: [new StreamHandler(sink: new StdoutSink(), formatter: new JsonFormatter())],
+    handlers: [new StreamHandler(sink: new StreamSink($file, mode: 'w'), formatter: new JsonFormatter())],
     processors: [new TraceContextProcessor(), new SanitizationProcessor(), new ExceptionProcessor()],
     minimumLevel: LogLevel::Info,
 );
 
+$logger->debug('Not written: below the minimum level');
 $logger->info('Charged {amount}', ['amount' => '10.00', 'card_number' => '4111 1111 1111 1111']);
-// {"timestamp":"2026-11-28T13:14:15.123+00:00","level":"info","level_code":6,"channel":"payments",
-//  "message":"Charged {amount}","context":{"amount":"10.00","card_number":"***"},"trace_id":"…","span_id":"…"}
+$logger->close();
+
+$record = json_decode((string) file_get_contents($file), associative: true);
+
+assert($record['channel'] === 'payments');
+assert($record['level'] === 'info');
+assert($record['context'] === ['amount' => '10.00', 'card_number' => '***']);
+```
+
+The file holds one line, split here to fit the page:
+
+```text
+{"timestamp":"2026-11-28T13:14:15.123+00:00","level":"info","level_code":6,"channel":"payments",
+ "message":"Charged {amount}","context":{"amount":"10.00","card_number":"***"},"trace_id":"…","span_id":"…"}
 ```
 
 `$logger` is a `Psr\Log\LoggerInterface`: pass it to anything that logs
-through PSR-3.
+through PSR-3. In a container, write to standard output instead of a file with
+`new StdoutSink()`.
 
 ## Channels
 
@@ -153,7 +253,7 @@ the bridge inside a channel (`ConfigurationException`).
 
 | Processor | Adds or changes |
 |---|---|
-| `TraceContextProcessor` | `trace_id`, `span_id`, `parent_span_id` from a provider (`TraceContext::fromTraceparent()` reads a W3C header), or a generated trace |
+| `TraceContextProcessor` | `trace_id`, `span_id`, `parent_span_id` from a provider (`TraceContext::fromTraceparent()` reads a W3C header); without one, a new trace for each entry, unless `generateIfMissing` is off |
 | `TimestampProcessor` | `extra.timestamp_unix_ms`, from the entry's own time |
 | `HostProcessor` | host name, process ID, PHP version, SAPI |
 | `MemoryProcessor` | current and peak memory, in bytes or readable |
@@ -190,7 +290,7 @@ final class Customer
 | Sink | Writes to |
 |---|---|
 | `StreamSink` | a file (directory created, exclusive lock while writing) or any writable stream wrapper |
-| `SocketSink` | a collector over TCP, UDP or a Unix socket, reconnecting after a failure |
+| `SocketSink` | a collector over TCP, UDP or a Unix socket, connecting again on the next write after a failure; it waits up to `timeout` (5 seconds by default) to connect |
 | `StdoutSink` | standard output, or standard error with `useStderr` |
 | `NullSink` | nowhere |
 
@@ -205,6 +305,10 @@ instead of the caller.
 | `JsonFormatter` | one JSON object per line; invalid UTF-8 becomes U+FFFD, and a value JSON cannot encode becomes a marker instead of losing the entry |
 | `LineFormatter` | `[time] channel.LEVEL: message {context} {extra} [trace:id]`; `interpolate` fills PSR-3 placeholders |
 | `LogfmtFormatter` | `ts=… level=info channel=app msg="…" user.id=7`; a context key never replaces a record field |
+
+`ContextNormalizer` prepares the values for all three: dates as RFC 3339, enums by
+value or name, objects by their public properties, cycles by name. It cuts nesting
+at `maxDepth` and strings at `maxStringLength`.
 
 Control characters, line and paragraph separators and bidi controls are
 written as escapes in every format, so `"paid\n[2026-11-28] app.INFO:
@@ -241,7 +345,9 @@ $registry = (new ConfiguratorBridge())
 
 Handler types: stream, rotating, stdout, stderr, socket, null;
 formatters: json, line, logfmt; processors by name — configuration never
-names classes to instantiate.
+names classes to instantiate. A sampler, a buffer, a level band and a
+fallback are not settings: build those channels in code, or give
+`LoggerFactory` a `ChannelConfig`.
 
 ### With kariricode/observability
 
@@ -290,12 +396,17 @@ trace instead of an invented one.
 
 - Logging never fails the caller: a broken destination loses entries, not requests, and the loss reaches only the failure callback, if one is given ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
 - A processor that throws is skipped, and a sampler that throws keeps the entry; neither is retried ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
+- A channel built in code redacts only when you give it a `SanitizationProcessor`; one built from configuration always does ([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
 - Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
-- Rotation never deletes a file it did not write, so files left by another logger are not pruned ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)).
+- Rotation never deletes a file it did not write, so files left by another logger are not pruned ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)). It follows the date, never the size of the file.
+- Every write happens in the call that logs. A collector that does not answer can hold each call for up to the `timeout` of `SocketSink`, and over UDP a write that succeeds does not prove that the record arrived.
+- `BufferedHandler` holds entries in memory: a process that is killed loses them. When a batch fails, the failure callback runs once, with the entry that caused the write, and not at all when `close()` or the destructor writes the batch.
+- Samplers count and choose within one process: with ten workers, `AdaptiveSampler` allows ten times its target.
+- There is no HTTP, chat, database or syslog-format destination: a collector does that work, or a `Handler` of yours.
 
 ## Architecture
 
-```
+```text
 ChannelLogger::log(level, message, context)
   ├── LogEntry::now()                 immutable from here on
   ├── processors, in order            trace, host, redaction, exception…
@@ -325,7 +436,9 @@ never the rejected value (E-047; ADR-008).
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
+
+The records of earlier versions stay in [docs/quality](docs/quality).
 
 | Standard | Declared in `composer.json` |
 |---|---|
@@ -339,39 +452,37 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 50 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 4 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 4 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Upgrading
 
+5.0 moves the classes of 4.x to other namespaces and keeps their names.
 4.0 replaces the 1.x line: different classes, no runtime dependency on
 composer/composer, no Slack, cURL or encryption code. See
 [UPGRADE.md](UPGRADE.md).
 
 ## Development
 
-The gates of KaririCode Specification 4.8.1 §29.1 run through
-KaririCode Devkit (`composer check`, `composer security`): PHPStan level
-max, Psalm level 1, PER-CS 3.0, the complexity budgets, three suites
-(unit, integration with real files, sockets and processes, conformance)
-and mutation testing; `composer perf-cachegrind` counts the instructions
-of an entry through the channel of [Usage](#usage), where Valgrind is
-installed (ADR-008). The measured results are in
-[docs/quality/QD-V480-COMPLIANCE.md](docs/quality/QD-V480-COMPLIANCE.md);
-[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run them.
+The tools come from
+[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`), with
+the configs committed at the root. Install once the release that
+[ci.yml](.github/workflows/ci.yml) pins by version and SHA-256, then run:
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock
-kcode init           # KaririCode Devkit 1.9.0: the toolchain pinned in devkit.php, into .kcode/
+kcode init           # the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the three suites, mutation
 composer security    # validate, audit of both locks, secret scan
-composer perf-cachegrind  # the instructions of an entry, where Valgrind is installed
+composer perf-cachegrind  # the instructions of one log call, where Valgrind is installed (ADR-008)
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says what each gate must report.
 
 ## Documentation
 
 - [SPEC-001: KaririCode\Logging 4.0](docs/spec/SPEC-001-logging.md)
-- [Architecture decision records](docs/adr) (8)
+- [Architecture decision records](docs/adr) (9)
 - [QD-V480-COMPLIANCE: kariricode/logging](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/logging](docs/quality/QD-V460-COMPLIANCE.md)
 - [QD-V433-COMPLIANCE: kariricode/logging 4.0.0](docs/quality/QD-V433-COMPLIANCE.md)
