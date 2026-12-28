@@ -14,6 +14,12 @@ follows [Semantic Versioning](https://semver.org/).
   that holds one reaches the handlers as an array of its redacted public data;
   before, it was still the object.
 
+### Fixed
+
+- `onFailure` receives a `DeliveryException` for every entry that `BufferedHandler`
+  held and could not write, also when `close()` or the destructor writes the batch.
+  Before, a failed batch was reported once, or not at all.
+
 ### Changed
 
 - Adopt signed KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule

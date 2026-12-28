@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Integration;
 
+use Closure;
 use KaririCode\Logging\Contract\Handler;
+use KaririCode\Logging\Core\Handler\DeferredHandler;
+use KaririCode\Logging\Core\Handler\Delivery;
+use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\ValueObject\HandlerMetrics;
 use KaririCode\Logging\ValueObject\LogEntry;
 
@@ -47,7 +51,7 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * @api
  */
-final class ObservabilityBridge implements Handler
+final class ObservabilityBridge implements DeferredHandler
 {
     private int $total = 0;
 
@@ -69,6 +73,17 @@ final class ObservabilityBridge implements Handler
     #[\Override]
     public function handle(LogEntry $entry): bool
     {
+        return $this->handleDeferred($entry, null);
+    }
+
+    /**
+     * @param (Closure(DeliveryException, LogEntry): void)|null $onLoss
+     *
+     * @internal the channel logger hands `$onLoss` over; an application calls handle()
+     */
+    #[\Override]
+    public function handleDeferred(LogEntry $entry, ?Closure $onLoss): bool
+    {
         ++$this->total;
         $level = $entry->level->toPsr3String();
         $this->levels[$level] = ($this->levels[$level] ?? 0) + 1;
@@ -76,7 +91,7 @@ final class ObservabilityBridge implements Handler
         $start = hrtime(true);
 
         try {
-            $written = $this->inner->handle($entry);
+            $written = Delivery::to(handler: $this->inner, entry: $entry, onLoss: $onLoss);
 
             return $written;
         } finally {

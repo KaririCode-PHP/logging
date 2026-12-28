@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Core\Handler;
 
+use Closure;
 use KaririCode\Logging\Contract\Handler;
+use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\ValueObject\LogEntry;
 use Throwable;
 
@@ -51,7 +53,7 @@ use Throwable;
  *
  * @api
  */
-final readonly class FallbackHandler implements Handler
+final readonly class FallbackHandler implements DeferredHandler
 {
     public function __construct(
         private Handler $primary,
@@ -61,15 +63,26 @@ final readonly class FallbackHandler implements Handler
     #[\Override]
     public function handle(LogEntry $entry): bool
     {
+        return $this->handleDeferred($entry, null);
+    }
+
+    /**
+     * @param (Closure(DeliveryException, LogEntry): void)|null $onLoss
+     *
+     * @internal the channel logger hands `$onLoss` over; an application calls handle()
+     */
+    #[\Override]
+    public function handleDeferred(LogEntry $entry, ?Closure $onLoss): bool
+    {
         try {
-            if ($this->primary->isHandling($entry) && $this->primary->handle($entry)) {
+            if ($this->primary->isHandling($entry) && Delivery::to(handler: $this->primary, entry: $entry, onLoss: $onLoss)) {
                 return true;
             }
         } catch (Throwable) {
             // The fallback exists for this case.
         }
 
-        return $this->fallback->isHandling($entry) && $this->fallback->handle($entry);
+        return $this->fallback->isHandling($entry) && Delivery::to(handler: $this->fallback, entry: $entry, onLoss: $onLoss);
     }
 
     #[\Override]

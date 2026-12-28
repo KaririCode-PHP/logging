@@ -83,9 +83,8 @@ which reports them to any PSR-3 logger.
   a registry holds channels you built, and a factory builds them on first use.
   A null logger discards everything. [Channels](#channels)
 - **Failures.** A handler, processor or sampler that breaks never throws into the
-  code that logs. A callback receives each failure with its entry; a buffer reports a
-  failed batch once, or not at all on close ([Limits](#limits)).
-  [Channels](#channels)
+  code that logs. A callback receives each failure with its entry, also for an entry
+  that a buffer held and lost later. [Channels](#channels)
 
 **What a record carries**
 
@@ -230,7 +229,9 @@ $logger = new ChannelLogger(
 
 A processor that throws is skipped, a sampler that throws keeps the
 entry, a handler that throws or does not write loses the entry for that
-handler only — and each case reaches `onFailure`, if given.
+handler only — and each case reaches `onFailure`, if given. An entry that
+`BufferedHandler` could not write reaches it too, one call for each entry,
+when a full buffer, an error, `close()` or the destructor writes the batch.
 
 ### From kariricode/configurator
 
@@ -406,7 +407,7 @@ trace instead of an invented one.
 - Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
 - Rotation knows its files by name, `<base>-<date>.log` in its own date format. It deletes no file with another name, but files of that name left by another logger are counted and deleted like its own: move them first, or use a new base path ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)). It follows the date, never the size of the file.
 - Every write happens in the call that logs. A collector that does not answer can hold each call for up to the `timeout` of `SocketSink`, and over UDP a write that succeeds does not prove that the record arrived.
-- `BufferedHandler` holds entries in memory: a process that is killed loses them. When a batch fails, the failure callback runs once, with the entry that caused the write, and not at all when `close()` or the destructor writes the batch.
+- `BufferedHandler` holds entries in memory: a process that is killed loses them, without a report. Inside a wrapping handler of your own, a failed batch reaches the failure callback once, with the entry that caused the write.
 - Samplers count and choose within one process: with ten workers, `AdaptiveSampler` allows ten times its target.
 - There is no HTTP, chat, database or syslog-format destination: a collector does that work, or a `Handler` of yours.
 
@@ -458,7 +459,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 5 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The 7 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Upgrading
 

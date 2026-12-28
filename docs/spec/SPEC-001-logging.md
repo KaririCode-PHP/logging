@@ -19,7 +19,7 @@ src/
 ├── Contract/      7 interfaces: Formatter, Handler, Processor, Sampler, Sink, ChannelRegistry, LoggerFactory
 ├── Core/          ChannelLogger, Logger, ChannelRegistry, LoggerFactory, NullLogger
 │   ├── Formatter/ JsonFormatter, LineFormatter, LogfmtFormatter, ContextNormalizer; Escaper and StackFrame (internal)
-│   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler
+│   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler; DeferredHandler and Delivery (internal)
 │   ├── Processor/ TraceContext, Timestamp, Host, Memory, Exception, Sanitization
 │   ├── Redaction/ SensitiveNames, ContextRedactor (internal)
 │   ├── Sampler/   AlwaysSampler, RateSampler, AdaptiveSampler
@@ -56,7 +56,9 @@ src/
 5. Each handler whose `isHandling()` accepts the entry gets it; a
    `false` result (2940) or an exception (2941) loses it for that handler.
 6. Failures in steps 3–5 and in `close()` reach `onFailure`, if given,
-   as `DeliveryException` with the entry; nothing reaches the caller.
+   as `DeliveryException` with the entry; nothing reaches the caller. An
+   entry that `BufferedHandler` held is reported when the write fails, by
+   a later call, `close()` or the destructor.
 
 ## 5. Values
 
@@ -99,7 +101,7 @@ that holds a sensitive name is replaced by its redacted public data.
 | StreamHandler | formats entries at or above its level and writes them to its sink |
 | RotatingFileHandler | `<base>-<date>.log`; on a new date closes the old file and deletes the oldest of its own files beyond `maxFiles`, counting the current one |
 | FilterHandler | a band `[minimumLevel, maximumLevel]`; an empty band is rejected (2990) |
-| BufferedHandler | flushes at `bufferSize`, on an entry at `flushLevel` or above, on `close()` and on destruction; `flush()` writes all and reports loss |
+| BufferedHandler | flushes at `bufferSize`, on an entry at `flushLevel` or above, on `close()` and on destruction; `flush()` writes all and reports loss; each entry it could not write reaches `onFailure` |
 | FallbackHandler | the fallback writes what the primary does not want, does not write or throws on |
 | StreamSink | lazy open, directory creation for plain paths, exclusive lock per write, writing modes a, w, c, x (with b) |
 | SocketSink | lazy connect with timeout, optional persistence, reconnect after a failed write |
@@ -176,7 +178,7 @@ value are deprecated until 6.0.0.
 | src/Enum | 1 |
 | src/Exception | 6 |
 | src/Core/Formatter | 6 |
-| src/Core/Handler | 6 |
+| src/Core/Handler | 8 |
 | src/Core/Redaction | 2 |
 | src/Integration | 4 |
 | src/Core/Processor | 6 |

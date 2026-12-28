@@ -8,6 +8,7 @@ use Closure;
 use KaririCode\Logging\Contract\Handler;
 use KaririCode\Logging\Contract\Processor;
 use KaririCode\Logging\Contract\Sampler;
+use KaririCode\Logging\Core\Handler\Delivery;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\DeliveryException;
@@ -164,9 +165,11 @@ final readonly class ChannelLogger implements LoggerInterface
 
     private function dispatch(LogEntry $entry): void
     {
+        $onLoss = $this->onLoss();
+
         foreach ($this->handlers as $handler) {
             try {
-                if ($handler->isHandling($entry) && !$handler->handle($entry)) {
+                if ($handler->isHandling($entry) && !Delivery::to(handler: $handler, entry: $entry, onLoss: $onLoss)) {
                     $this->report(DeliveryException::notWritten($handler::class), $entry);
                 }
             } catch (Throwable $exception) {
@@ -175,11 +178,32 @@ final readonly class ChannelLogger implements LoggerInterface
         }
     }
 
+    /**
+     * The report for an entry that a handler holds and loses later. It does
+     * not refer to this logger, so a buffer is still destroyed with it.
+     *
+     * @return (Closure(DeliveryException, LogEntry): void)|null
+     */
+    private function onLoss(): ?Closure
+    {
+        $onFailure = $this->onFailure;
+
+        return $onFailure === null ? null : static function (DeliveryException $failure, LogEntry $entry) use ($onFailure): void {
+            self::tell(onFailure: $onFailure, failure: $failure, entry: $entry);
+        };
+    }
+
     private function report(DeliveryException $failure, ?LogEntry $entry): void
     {
-        if ($this->onFailure !== null) {
+        self::tell(onFailure: $this->onFailure, failure: $failure, entry: $entry);
+    }
+
+    /** @param (Closure(DeliveryException, ?LogEntry): void)|null $onFailure */
+    private static function tell(?Closure $onFailure, DeliveryException $failure, ?LogEntry $entry): void
+    {
+        if ($onFailure !== null) {
             try {
-                ($this->onFailure)($failure, $entry);
+                $onFailure($failure, $entry);
             } catch (Throwable) {
                 // The failure callback must not fail the code that logs either (ADR-002).
             }
