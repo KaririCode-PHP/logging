@@ -72,28 +72,23 @@ final class ContextRedactor
      */
     public function fields(array $fields, int $depth = 0): array
     {
-        // Built key by key: a copy of $fields would share its PHP references with the caller, and a marker written there would reach the caller's variable.
-        $redacted = [];
-        $changed = false;
+        $changed = [];
 
         /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($fields as $key => $value) {
             if ($this->names->contains((string) $key)) {
-                $redacted[$key] = $this->marker;
-                $changed = true;
+                $changed[$key] = $this->marker;
+            } elseif (is_array($value) || (is_object($value) && $this->opens($value))) {
+                $written = $this->nested($value, $depth);
 
-                continue;
-            }
-
-            $redacted[$key] = $value;
-
-            if (is_array($value) || (is_object($value) && $this->opens($value))) {
-                $redacted[$key] = $this->nested($value, $depth);
-                $changed = $changed || $redacted[$key] !== $value;
+                if ($written !== $value) {
+                    $changed[$key] = $written;
+                }
             }
         }
 
-        return $changed ? $redacted : $fields;
+        // Never `$fields[$key] = …`: an element that is a PHP reference is the caller's variable, which that would change.
+        return $changed === [] ? $fields : array_replace($fields, $changed);
     }
 
     /** The objects ContextNormalizer writes by their properties; the others have a text of their own, exceptions included. */

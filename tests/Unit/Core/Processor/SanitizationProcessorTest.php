@@ -302,15 +302,13 @@ final class SanitizationProcessorTest extends TestCase
     #[Group('fail-closed')]
     public function redactionNeverWritesThroughTheReferencesOfTheCaller(): void
     {
-        $password = 'hunter2';
-        $form = ['token' => 't', 'name' => 'ana'];
-        $iban = 'DE89';
+        $caller = self::variables();
         $account = new \stdClass();
-        $account->bank = ['iban' => &$iban, 'name' => 'KB'];
+        $account->bank = ['iban' => &$caller['iban'], 'name' => 'KB'];
 
         $entry = new SanitizationProcessor(['iban'])->process(Entries::at(
-            context: ['password' => &$password, 'form' => &$form, 'request' => ['headers' => ['cookie' => &$password]], 'account' => $account],
-            extra: ['secret' => &$password],
+            context: ['password' => &$caller['password'], 'form' => &$caller['form'], 'request' => ['headers' => ['cookie' => &$caller['password']]], 'account' => $account],
+            extra: ['secret' => &$caller['password']],
         ));
 
         self::assertSame(
@@ -323,6 +321,12 @@ final class SanitizationProcessorTest extends TestCase
             $entry->context,
         );
         self::assertSame(['secret' => '***'], $entry->extra);
-        self::assertSame(['hunter2', ['token' => 't', 'name' => 'ana'], 'DE89'], [$password, $form, $iban]);
+        self::assertSame(self::variables(), $caller);
+    }
+
+    /** @return array<string, mixed> */
+    private static function variables(): array
+    {
+        return ['password' => 'hunter2', 'form' => ['token' => 't', 'name' => 'ana'], 'iban' => 'DE89'];
     }
 }

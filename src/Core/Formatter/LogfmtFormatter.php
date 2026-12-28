@@ -111,9 +111,11 @@ final readonly class LogfmtFormatter implements Formatter
 
         foreach (self::flatten(is_array($normalized) ? $normalized : [], '') as [$key, $value]) {
             $name = $key;
+            $try = $tried[$key] ?? 1;
 
-            for ($try = $tried[$key] ?? 1; array_key_exists($name, $pairs); ++$try) {
+            while (array_key_exists($name, $pairs)) {
                 $name = $prefix . '.' . $key . ($try === 1 ? '' : '.' . $try);
+                ++$try;
             }
 
             $tried[$key] = $try;

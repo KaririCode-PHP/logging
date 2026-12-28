@@ -208,7 +208,8 @@ final readonly class ContextNormalizer
                 break;
             }
 
-            $fields[$property->getName()] = $this->property(property: $property, value: $value, depth: $depth, visiting: $visiting, left: $left);
+            $fields[$property->getName()] = $this->replacement($property)
+                ?? $this->walk(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting, left: $left);
         }
 
         unset($visiting[$id]);
@@ -216,12 +217,8 @@ final readonly class ContextNormalizer
         return $fields;
     }
 
-    /**
-     * @param array<int, true> $visiting
-     *
-     * @return null|bool|int|float|string|array<array-key, mixed>
-     */
-    private function property(ReflectionProperty $property, object $value, int $depth, array &$visiting, int &$left): bool|int|float|string|array|null
+    /** What is written instead of the property, or null when its value is. */
+    private function replacement(ReflectionProperty $property): ?string
     {
         $marked = $property->getAttributes(SensitiveField::class);
 
@@ -229,7 +226,7 @@ final readonly class ContextNormalizer
             return $marked[0]->newInstance()->replacement;
         }
 
-        return $this->sensitive->contains($property->getName()) ? '***' : $this->walk(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting, left: $left);
+        return $this->sensitive->contains($property->getName()) ? '***' : null;
     }
 
     /** @return array<string, mixed> */
