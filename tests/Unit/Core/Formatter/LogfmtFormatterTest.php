@@ -116,4 +116,16 @@ final class LogfmtFormatterTest extends TestCase
             $formatter->formatBatch([Entries::at(message: 'one'), Entries::at(message: 'two')]),
         );
     }
+
+    #[Test]
+    public function keysThatBecomeTheSameKeepEveryValue(): void
+    {
+        self::assertSame(
+            self::PREFIX . 'msg=Paid context.level=real context.level.2=x user_id=7 context.user_id=9 context.user_id.2=11 a.b=1 context.a.b=2 extra.a.b=3' . "\n",
+            new LogfmtFormatter()->format(Entries::at(
+                context: ['context.level' => 'real', 'level' => 'x', 'user_id' => 7, 'user id' => 9, 'user:id' => 11, 'a' => ['b' => 1], 'a.b' => 2],
+                extra: ['a' => ['b' => 3]],
+            )),
+        );
+    }
 }

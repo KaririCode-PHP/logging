@@ -310,7 +310,7 @@ instead of the caller.
 |---|---|
 | `JsonFormatter` | one JSON object per line; invalid UTF-8 becomes U+FFFD, and a value JSON cannot encode becomes a marker instead of losing the entry |
 | `LineFormatter` | `[time] channel.LEVEL: message {context} {extra} [trace:id]`; `interpolate` fills PSR-3 placeholders |
-| `LogfmtFormatter` | `ts=… level=info channel=app msg="…" user.id=7`; a context key never replaces a record field |
+| `LogfmtFormatter` | `ts=… level=info channel=app msg="…" user.id=7`; a context key never replaces a record field or another key |
 
 `ContextNormalizer` prepares the values for all three: dates as RFC 3339, enums by
 value or name, objects by their public properties, cycles by name. It cuts nesting

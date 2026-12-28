@@ -28,6 +28,11 @@ follows [Semantic Versioning](https://semver.org/).
   Before, a failed batch was reported once, or not at all.
 - `ObservabilityBridge` around a `BufferedHandler` counts each entry that the buffer
   lost later as failed. Before, a failed batch counted as one.
+- `LogfmtFormatter` keeps every value when two keys become the same (`user id` and
+  `user_id`): the later one is written as `context.<key>`, then `context.<key>.2`.
+  Before, it replaced the earlier one.
+- `StreamSink` starts a new line after a record that a full disk cut. Before, the next
+  record continued the broken line and could not be read.
 - `RateSampler` and `AdaptiveSampler` keep every entry with an exception, also when
   `ExceptionProcessor` runs in the channel.
 

@@ -20,7 +20,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * ASCII without spaces, quotes, "=" or "\"; otherwise it is quoted, with
  * quotes, backslashes and control characters escaped. A context or extra
  * key never replaces ts, level, channel, msg, the trace fields or an
- * earlier key: it is written as `context.<key>` or `extra.<key>`, so
+ * earlier key: it is written as `context.<key>` or `extra.<key>`, and with
+ * a number after it when that name is taken too (`context.<key>.2`), so
  * `{"level": "emergency"}` in a context cannot forge the level (ADR-005).
  *
  * Preconditions: none.
@@ -105,9 +106,18 @@ final readonly class LogfmtFormatter implements Formatter
     private function merge(array $pairs, array $fields, string $prefix): array
     {
         $normalized = $this->normalizer->normalize($fields);
+        // How far the search for a free name went, by key: from the start each time, many equal keys would cost their square.
+        $tried = [];
 
-        foreach (self::flatten(is_array($normalized) ? $normalized : [], '') as $key => $value) {
-            $pairs[array_key_exists($key, $pairs) ? $prefix . '.' . $key : $key] = $value;
+        foreach (self::flatten(is_array($normalized) ? $normalized : [], '') as [$key, $value]) {
+            $name = $key;
+
+            for ($try = $tried[$key] ?? 1; array_key_exists($name, $pairs); ++$try) {
+                $name = $prefix . '.' . $key . ($try === 1 ? '' : '.' . $try);
+            }
+
+            $tried[$key] = $try;
+            $pairs[$name] = $value;
         }
 
         return $pairs;
@@ -116,7 +126,7 @@ final readonly class LogfmtFormatter implements Formatter
     /**
      * @param array<array-key, mixed> $fields
      *
-     * @return array<string, string> dotted keys and the text of their values
+     * @return list<array{string, string}> dotted keys and the text of their values; two may have the same key
      */
     private static function flatten(array $fields, string $prefix): array
     {
@@ -128,11 +138,11 @@ final readonly class LogfmtFormatter implements Formatter
 
             if (is_array($value) && $value !== [] && !array_is_list($value)) {
                 // Appended pair by pair: spreading into $flat would copy it once per nested map (KC-PERF-007).
-                foreach (self::flatten($value, $name . '.') as $nestedName => $text) {
-                    $flat[$nestedName] = $text;
+                foreach (self::flatten($value, $name . '.') as $pair) {
+                    $flat[] = $pair;
                 }
             } else {
-                $flat[$name] = self::text($value);
+                $flat[] = [$name, self::text($value)];
             }
         }
 
