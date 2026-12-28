@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Tests\Unit\Core\Processor;
 
+use KaririCode\Logging\Core\Formatter\JsonFormatter;
 use KaririCode\Logging\Core\Processor\SanitizationProcessor;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Tests\Unit\Double\Customer;
@@ -295,6 +296,98 @@ final class SanitizationProcessorTest extends TestCase
         new SanitizationProcessor(['iban'])->process(Entries::at(context: ['graph' => $node]));
 
         self::assertSame(1, $reads);
+    }
+
+    /** @return iterable<string, array{int, list<string>}> */
+    public static function childrenOfOneOrder(): iterable
+    {
+        foreach ([4, 50, 1_000] as $children) {
+            yield "{$children} children" => [$children, []];
+            yield "{$children} children, looking inside objects" => [$children, ['iban']];
+        }
+    }
+
+    /** @param list<string> $names */
+    #[DataProvider('childrenOfOneOrder')]
+    #[Test]
+    #[Group('fail-closed')]
+    public function arraysThatReferToTheirParentCannotExhaustTheMemory(int $children, array $names): void
+    {
+        $order = ['id' => 1, 'items' => []];
+
+        for ($i = 0; $i < $children; ++$i) {
+            $order['items'][] = ['sku' => $i, 'password' => 'hunter2', 'order' => &$order, 'seller' => (object) ['order' => &$order]];
+        }
+
+        $entry = new SanitizationProcessor($names)->process(Entries::at(context: ['order' => $order]));
+
+        // Ten thousand items, and a marker for each later element of the arrays still open: at most every second of 32 levels lists the children.
+        self::assertLessThan(10_000 + 16 * $children, count($entry->context, \COUNT_RECURSIVE));
+        self::assertStringNotContainsString('hunter2', new JsonFormatter()->format($entry));
+        self::assertStringContainsString('hunter2', serialize($order), 'the array of the caller is not changed');
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anArrayFoundBelowItselfIsNamed(): void
+    {
+        $order = ['id' => 1];
+        $item = ['sku' => 'a', 'order' => &$order];
+        $order['item'] = &$item;
+
+        $context = new SanitizationProcessor()->process(Entries::at(context: ['order' => &$order, 'again' => &$item]))->context;
+
+        self::assertSame(
+            [
+                'order' => ['id' => 1, 'item' => ['sku' => 'a', 'order' => '[circular array]']],
+                'again' => ['sku' => 'a', 'order' => '[circular array]'],
+            ],
+            $context,
+        );
+    }
+
+    #[Test]
+    public function anArrayReferredToTwiceWithoutACycleIsKept(): void
+    {
+        $address = ['city' => 'Recife'];
+        $context = ['home' => &$address, 'work' => ['address' => &$address]];
+        $entry = Entries::at(context: $context);
+
+        self::assertSame($entry, new SanitizationProcessor(['iban'])->process($entry));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function pastTenThousandItemsNestedValuesAreReplacedUnread(): void
+    {
+        $list = range(1, 9_997);
+        $fields = ['list' => $list, 'last' => ['pin' => 1], 'cut' => ['a' => 1], 'object' => (object) ['a' => 1], 'plain' => 3, 'password' => 'p'];
+
+        $entry = new SanitizationProcessor(['iban'])->process(Entries::at(context: $fields, extra: ['host' => ['name' => 'web', 'token' => 't']]));
+
+        self::assertSame(
+            ['list' => $list, 'last' => ['pin' => '***'], 'cut' => '***', 'object' => '***', 'plain' => 3, 'password' => '***'],
+            $entry->context,
+        );
+        self::assertSame(['host' => ['name' => 'web', 'token' => '***']], $entry->extra, 'the extra fields have their own items');
+    }
+
+    /** Each level holds the one below twice, so the data written for the last one is found again on 2^25 paths. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function dataWrittenAgainCountsAgain(): void
+    {
+        $node = (object) ['iban' => 'DE89'];
+
+        for ($i = 0; $i < 25; ++$i) {
+            $node = (object) ['left' => $node, 'right' => $node];
+        }
+
+        $context = new SanitizationProcessor(['iban'])->process(Entries::at(context: ['graph' => $node]))->context;
+
+        // "__class" is not an item, and each object has one.
+        self::assertLessThan(20_100, count($context, \COUNT_RECURSIVE));
+        self::assertStringNotContainsString('DE89', serialize($context));
     }
 
     /** `foreach ($user as &$field)` leaves such elements behind: a write into the copy would reach the variable of the caller. */

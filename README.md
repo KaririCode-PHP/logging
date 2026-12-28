@@ -273,6 +273,9 @@ Objects in a context are written with their public properties. A property with a
 sensitive name is written as `***`, and so is such a key in an array that the object
 holds, at any depth. The names you add to `SanitizationProcessor` apply there too: an
 object that holds one reaches the handlers as an array of its redacted public data.
+The processor reads 10,000 items of the context, and as many of the extra fields;
+nested values after them reach the handlers as `***`. An array that holds itself
+through a PHP reference is written once, then as `[circular array]`.
 Mark every other property that must never be logged:
 
 ```php
@@ -315,7 +318,7 @@ instead of the caller.
 `ContextNormalizer` prepares the values for all three: dates as RFC 3339, enums by
 value or name, objects by their public properties, cycles by name. It cuts nesting
 at `maxDepth`, strings at `maxStringLength`, and the context and the extra fields
-at 10,000 items each, counting every level.
+at 10,000 items each, counting every level and the frames of exceptions.
 
 Control characters, line and paragraph separators and bidi controls are
 written as escapes in every format, so `"paid\n[2026-11-28] app.INFO:

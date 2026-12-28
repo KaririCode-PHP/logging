@@ -124,6 +124,60 @@ final class FullPipelineTest extends TestCase
         self::assertStringNotContainsString($secret, $written);
     }
 
+    /**
+     * The items of one entry have a limit on its whole way: two redactions, a buffer that holds what they wrote, and the formatter.
+     *
+     * @return iterable<string, array{int, Formatter}>
+     */
+    public static function graphs(): iterable
+    {
+        foreach ([4, 50, 1_000] as $children) {
+            foreach ([new JsonFormatter(), new LineFormatter(), new LogfmtFormatter()] as $formatter) {
+                yield $children . ' children, ' . $formatter::class => [$children, $formatter];
+            }
+        }
+    }
+
+    #[DataProvider('graphs')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function contextsThatReferBackToThemselvesCannotExhaustTheMemory(int $children, Formatter $formatter): void
+    {
+        $secret = bin2hex(random_bytes(16));
+        $array = ['items' => []];
+        $object = (object) ['items' => []];
+
+        for ($i = 0; $i < $children; ++$i) {
+            $array['items'][] = ['token' => $secret, 'order' => &$array, 'both' => (object) ['iban' => $secret, 'array' => &$array, 'object' => $object]];
+            $object->items[] = (object) ['token' => $secret, 'iban' => $secret, 'order' => $object];
+        }
+
+        $failures = [];
+        $logger = new ChannelLogger(
+            channel: 'shop',
+            handlers: [new BufferedHandler(new StreamHandler(sink: new StreamSink($this->directory . '/app.log'), formatter: $formatter))],
+            processors: [new SanitizationProcessor(['iban']), new ExceptionProcessor(), new SanitizationProcessor(['iban'])],
+            onFailure: static function (DeliveryException $failure) use (&$failures): void {
+                $failures[] = $failure;
+            },
+        );
+
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+
+        for ($i = 0; $i < 10; ++$i) {
+            $logger->info('Order', ['array' => $array, 'object' => $object]);
+        }
+
+        $logger->close();
+
+        self::assertLessThan(64 * 1024 * 1024, memory_get_peak_usage() - $before);
+        self::assertSame([], $failures);
+        $lines = (array) file($this->directory . '/app.log');
+        self::assertCount(10, $lines);
+        self::assertStringNotContainsString($secret, implode('', $lines));
+    }
+
     #[Test]
     public function channelsWriteToTheirOwnFiles(): void
     {

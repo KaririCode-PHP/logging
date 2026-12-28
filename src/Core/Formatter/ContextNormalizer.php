@@ -31,8 +31,9 @@ use UnitEnum;
  * inside an object, at any depth. The keys of an array outside an object
  * are SanitizationProcessor's to redact. Strings are cut at
  * `maxStringLength`, nesting at `maxDepth`, and one value at 10,000 items:
- * array elements and properties, at all levels together. Cycles are named
- * instead of followed, and INF and NaN become strings.
+ * array elements, properties, and the frames and causes of exceptions, at
+ * all levels together. Cycles of objects are named instead of followed, and
+ * INF and NaN become strings.
  *
  * Preconditions: `maxDepth` and `maxStringLength` are at least 1;
  * ConfigurationException otherwise.
@@ -171,7 +172,7 @@ final readonly class ContextNormalizer
     private function object(object $value, int $depth, array &$visiting, int &$left): array|int|string
     {
         return match (true) {
-            $value instanceof Throwable => $this->throwable($value, $depth),
+            $value instanceof Throwable => $this->throwable(throwable: $value, depth: $depth, left: $left),
             $value instanceof DateTimeInterface => $value->format(DateTimeInterface::RFC3339_EXTENDED),
             $value instanceof BackedEnum => $value->value,
             $value instanceof UnitEnum => $value->name,
@@ -230,7 +231,7 @@ final readonly class ContextNormalizer
     }
 
     /** @return array<string, mixed> */
-    private function throwable(Throwable $throwable, int $depth): array
+    private function throwable(Throwable $throwable, int $depth, int &$left): array
     {
         $fields = [
             'class' => $throwable::class,
@@ -240,11 +241,11 @@ final readonly class ContextNormalizer
         ];
 
         if ($depth < $this->maxDepth) {
-            $fields['trace'] = self::frames($throwable);
+            $fields['trace'] = self::frames($throwable, $left);
             $previous = $throwable->getPrevious();
 
             if ($previous !== null) {
-                $fields['previous'] = $this->throwable($previous, $depth + 1);
+                $fields['previous'] = $left-- <= 0 ? self::CUT : $this->throwable(throwable: $previous, depth: $depth + 1, left: $left);
             }
         }
 
@@ -252,11 +253,17 @@ final readonly class ContextNormalizer
     }
 
     /** @return list<string> "file:line Class->method" per frame */
-    private static function frames(Throwable $throwable): array
+    private static function frames(Throwable $throwable, int &$left): array
     {
         $frames = [];
 
         foreach ($throwable->getTrace() as $frame) {
+            if ($left-- <= 0) {
+                $frames[] = self::CUT;
+
+                break;
+            }
+
             $frames[] = StackFrame::describe($frame);
         }
 

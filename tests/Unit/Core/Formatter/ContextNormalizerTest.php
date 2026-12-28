@@ -316,6 +316,36 @@ final class ContextNormalizerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
+    public function theFramesAndCausesOfExceptionsAreItemsToo(): void
+    {
+        $exception = new \RuntimeException('effect', 0, new \RuntimeException('cause'));
+        $frames = count($exception->getTrace());
+        self::assertGreaterThan(1, $frames);
+
+        $normalizer = new ContextNormalizer();
+        // The list and the exception are two items; what is left is one frame, or all frames and no cause.
+        $oneFrame = $normalizer->normalize(['list' => range(1, 9_997), 'error' => $exception]);
+        $noCause = $normalizer->normalize(['list' => range(1, 9_998 - $frames), 'error' => $exception]);
+        self::assertIsArray($oneFrame);
+        self::assertIsArray($oneFrame['error']);
+        self::assertIsArray($oneFrame['error']['trace']);
+        self::assertCount(2, $oneFrame['error']['trace']);
+        self::assertSame('[max items reached]', $oneFrame['error']['trace'][1]);
+        self::assertSame('[max items reached]', $oneFrame['error']['previous']);
+        self::assertIsArray($noCause);
+        self::assertIsArray($noCause['error']);
+        self::assertIsArray($noCause['error']['trace']);
+        self::assertCount($frames, $noCause['error']['trace']);
+        self::assertSame('[max items reached]', $noCause['error']['previous']);
+
+        $errors = $normalizer->normalize(array_fill(0, 5_000, $exception));
+        self::assertIsArray($errors);
+        // Besides its items, an exception writes its class, message, code, file and the keys of its trace.
+        self::assertLessThan(80_000, count($errors, \COUNT_RECURSIVE));
+    }
+
+    #[Test]
     public function eachValueHasItsOwnItems(): void
     {
         $normalizer = new ContextNormalizer();

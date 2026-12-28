@@ -11,9 +11,13 @@ follows [Semantic Versioning](https://semver.org/).
 - A log call never changes the variables of the caller. Before, `SanitizationProcessor`,
   which every channel built from configuration runs, wrote `***` through PHP references
   in the context, such as those that `foreach ($user as &$field)` leaves in an array.
-- One context, and the extra fields of one entry, are written up to 10,000 items,
-  counting every level; `[max items reached]` marks a cut. Before, only the depth was
-  limited, and the entry of a large object graph could take all memory (CWE-770).
+- One context, and the extra fields of one entry, are read and written up to 10,000
+  items, counting every level and the frames and causes of exceptions. A formatter marks
+  a cut with `[max items reached]`; `SanitizationProcessor` replaces nested values past
+  it with its marker, unread. Before, only the depth was limited, and the entry of a
+  large graph could take all memory (CWE-770).
+- `SanitizationProcessor` names an array that holds itself through a PHP reference
+  `[circular array]`. Before, such an array was written again on each path.
 - Redaction by key name now reaches every key inside an object of the context,
   arrays included, at any depth (CWE-532). Update if your application logs objects.
 - The names you add to `SanitizationProcessor` also apply inside objects. An object

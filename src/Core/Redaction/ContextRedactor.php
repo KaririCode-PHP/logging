@@ -9,6 +9,7 @@ use DateTimeInterface;
 use KaririCode\Logging\Attribute\SensitiveField;
 use ReflectionObject;
 use ReflectionProperty;
+use ReflectionReference;
 use Stringable;
 use Throwable;
 use UnitEnum;
@@ -27,8 +28,14 @@ use UnitEnum;
  * keeps its own replacement in that data, and one that cannot be read is
  * replaced by the marker. An object that refers back to itself is replaced
  * too, whatever it holds: below itself it is named, and a member of the
- * cycle found again elsewhere keeps the data written the first time. The
- * fields and the objects of the caller are never changed.
+ * cycle found again elsewhere keeps the data written the first time. An
+ * array held by a PHP reference follows the same rule. The fields and the
+ * objects of the caller are never changed.
+ *
+ * It opens nested values until it has read 10,000 items, the elements and
+ * properties of every level, with those of data written again counted
+ * again; later ones are replaced whole, unread. Without this limit the work
+ * would grow with the paths through the values, which has no practical end.
  *
  * Preconditions: one instance per entry; it remembers the objects it saw.
  *
@@ -40,7 +47,7 @@ use UnitEnum;
  * Example: `(new ContextRedactor(new SensitiveNames(), '***', false))->fields(['pin' => 1])`
  * is `['pin' => '***']`.
  *
- * References: ADR-006, ADR-009; OWASP ASVS 5.0 V16.2.5; CWE-532.
+ * References: ADR-006, ADR-009; OWASP ASVS 5.0 V16.2.5; CWE-532, CWE-770.
  *
  * @see https://cwe.mitre.org/data/definitions/532.html
  *
@@ -48,14 +55,22 @@ use UnitEnum;
  */
 final class ContextRedactor
 {
-    /** Arrays and objects nested deeper than this are replaced whole, which also stops reference cycles. */
+    /** Arrays and objects nested deeper than this are replaced whole. */
     private const int MAX_DEPTH = 32;
 
+    /** As many as ContextNormalizer writes of one value. */
+    private const int MAX_ITEMS = 10_000;
+
+    /** The items the current fields may still have read. */
+    private int $left = self::MAX_ITEMS;
+
     /**
-     * What each object became, by spl_object_id(). It holds the object too, so
-     * that PHP does not give its id to another while the entry is redacted.
+     * What each object and each array held by a reference became, and the
+     * number of items written for it. It holds the object or the reference
+     * too, so that PHP does not give its id to another while the entry is
+     * redacted.
      *
-     * @var array<int, array{object, object|array<array-key, mixed>|string}>
+     * @var array<array-key, array{object, object|array<array-key, mixed>|string, int}>
      */
     private array $seen = [];
 
@@ -66,24 +81,45 @@ final class ContextRedactor
     ) {}
 
     /**
+     * The context or the extra fields of the entry; each has its own items.
+     *
      * @param array<array-key, mixed> $fields
      *
      * @return array<array-key, mixed> $fields itself when nothing is redacted
      */
-    public function fields(array $fields, int $depth = 0): array
+    public function fields(array $fields): array
+    {
+        $this->left = self::MAX_ITEMS;
+
+        return $this->items($fields, 0);
+    }
+
+    /**
+     * @param array<array-key, mixed> $fields
+     *
+     * @return array<array-key, mixed> $fields itself when nothing is redacted
+     */
+    private function items(array $fields, int $depth): array
     {
         $changed = [];
 
         /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($fields as $key => $value) {
-            if ($this->names->contains((string) $key)) {
-                $changed[$key] = $this->marker;
-            } elseif (is_array($value) || (is_object($value) && $this->opens($value))) {
-                $written = $this->nested($value, $depth);
+            --$this->left;
 
-                if ($written !== $value) {
-                    $changed[$key] = $written;
-                }
+            if ($this->names->contains((string) $key)) {
+                $written = $this->marker;
+            } elseif (is_array($value)) {
+                $written = $this->nested(value: $value, holder: ReflectionReference::fromArrayElement($fields, $key), depth: $depth);
+            } elseif (is_object($value) && $this->opens($value)) {
+                $written = $this->nested(value: $value, holder: $value, depth: $depth);
+            } else {
+                continue;
+            }
+
+            // An array with nothing to redact is still the same one, so this never compares two whole graphs.
+            if ($written !== $value) {
+                $changed[$key] = $written;
             }
         }
 
@@ -104,30 +140,55 @@ final class ContextRedactor
 
     /**
      * @param object|array<array-key, mixed> $value
+     * @param object|null                    $holder the object, or the reference that holds the array, if any
      *
      * @return object|array<array-key, mixed>|string
      */
-    private function nested(object|array $value, int $depth): object|array|string
+    private function nested(object|array $value, ?object $holder, int $depth): object|array|string
     {
-        if ($depth >= self::MAX_DEPTH) {
+        if ($depth >= self::MAX_DEPTH || $this->left <= 0) {
             return $this->marker;
         }
 
-        return is_array($value) ? $this->fields($value, $depth + 1) : $this->object($value, $depth + 1);
+        return $holder === null ? $this->written($value, $depth + 1) : $this->once(value: $value, holder: $holder, depth: $depth + 1);
     }
 
-    /** @return object|array<array-key, mixed>|string */
-    private function object(object $value, int $depth): object|array|string
+    /**
+     * Reads the value the first time and remembers what it became.
+     *
+     * @param object|array<array-key, mixed> $value
+     *
+     * @return object|array<array-key, mixed>|string
+     */
+    private function once(object|array $value, object $holder, int $depth): object|array|string
     {
-        $id = spl_object_id($value);
+        $id = is_array($value) && $holder instanceof ReflectionReference ? $holder->getId() : spl_object_id($holder);
 
-        if (!isset($this->seen[$id])) {
-            // Found again below itself, the object is named: left as it is, it would carry its values out.
-            $this->seen[$id] = [$value, '[circular ' . $value::class . ']'];
-            $this->seen[$id] = [$value, $this->data($value, $depth) ?? $value];
+        if (isset($this->seen[$id])) {
+            [, $written, $items] = $this->seen[$id];
+            $this->left -= $items;
+
+            return $this->left < 0 ? $this->marker : $written;
         }
 
-        return $this->seen[$id][1];
+        // Found again below itself, the value is named: left as it is, it would carry its values out.
+        $this->seen[$id] = [$holder, '[circular ' . (is_array($value) ? 'array' : $value::class) . ']', 0];
+        $left = $this->left;
+        $written = $this->written($value, $depth);
+        // A value with nothing to redact is not copied, so finding it again costs nothing.
+        $this->seen[$id] = [$holder, $written, $written === $value ? 0 : $left - $this->left];
+
+        return $written;
+    }
+
+    /**
+     * @param object|array<array-key, mixed> $value
+     *
+     * @return object|array<array-key, mixed>
+     */
+    private function written(object|array $value, int $depth): object|array
+    {
+        return is_array($value) ? $this->items($value, $depth) : $this->data($value, $depth) ?? $value;
     }
 
     /** @return array<array-key, mixed>|null the redacted data of the object, or null when there is nothing to redact */
@@ -142,7 +203,7 @@ final class ContextRedactor
 
         $fields = array_replace([], ...$held);
         $fixed = array_replace([], ...$replaced);
-        $written = $this->fields($fields, $depth);
+        $written = $this->items($fields, $depth);
 
         if ($written === $fields && array_diff_key($fixed, $fields) === []) {
             return null;

@@ -25,10 +25,14 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * know `additionalFields`, so this processor looks for them there too: an
  * object that holds one, in a public property or deeper, is replaced by
  * its redacted public data, and so is one that refers back to itself; any
- * other stays an object. The arrays and objects of the caller never change.
+ * other stays an object. An array that holds itself through a PHP reference
+ * is named "[circular array]" below itself. The arrays and objects of the
+ * caller never change.
  *
  * Preconditions: `additionalFields` are compared the same way. Arrays and
- * objects nested deeper than 32 levels are replaced whole.
+ * objects nested deeper than 32 levels are replaced whole, and so are those
+ * after the first 10,000 items of the context or of the extra fields, which
+ * counts the elements and properties of every level.
  *
  * Thread-safety: immutable.
  *
@@ -51,7 +55,7 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * assert($context === ['user' => 'ana', 'password' => '***', 'iban' => '***']);
  * ```
  *
- * References: ADR-006; OWASP ASVS 5.0 V16.2.5; CWE-532; LGPD art. 46.
+ * References: ADR-006; OWASP ASVS 5.0 V16.2.5; CWE-532; CWE-770; LGPD art. 46.
  *
  * @see https://cwe.mitre.org/data/definitions/532.html
  *
