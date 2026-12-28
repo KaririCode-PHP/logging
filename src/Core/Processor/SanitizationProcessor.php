@@ -24,7 +24,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * the properties marked `#[SensitiveField]` (ADR-006, ADR-009). It does not
  * know `additionalFields`, so this processor looks for them there too: an
  * object that holds one, in a public property or deeper, is replaced by
- * its redacted public data; any other stays an object.
+ * its redacted public data, and so is one that refers back to itself; any
+ * other stays an object. The arrays and objects of the caller never change.
  *
  * Preconditions: `additionalFields` are compared the same way. Arrays and
  * objects nested deeper than 32 levels are replaced whole.

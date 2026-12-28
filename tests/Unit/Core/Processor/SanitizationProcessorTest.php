@@ -296,4 +296,33 @@ final class SanitizationProcessorTest extends TestCase
 
         self::assertSame(1, $reads);
     }
+
+    /** `foreach ($user as &$field)` leaves such elements behind: a write into the copy would reach the variable of the caller. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function redactionNeverWritesThroughTheReferencesOfTheCaller(): void
+    {
+        $password = 'hunter2';
+        $form = ['token' => 't', 'name' => 'ana'];
+        $iban = 'DE89';
+        $account = new \stdClass();
+        $account->bank = ['iban' => &$iban, 'name' => 'KB'];
+
+        $entry = new SanitizationProcessor(['iban'])->process(Entries::at(
+            context: ['password' => &$password, 'form' => &$form, 'request' => ['headers' => ['cookie' => &$password]], 'account' => $account],
+            extra: ['secret' => &$password],
+        ));
+
+        self::assertSame(
+            [
+                'password' => '***',
+                'form' => ['token' => '***', 'name' => 'ana'],
+                'request' => ['headers' => ['cookie' => '***']],
+                'account' => ['__class' => 'stdClass', 'bank' => ['iban' => '***', 'name' => 'KB']],
+            ],
+            $entry->context,
+        );
+        self::assertSame(['secret' => '***'], $entry->extra);
+        self::assertSame(['hunter2', ['token' => 't', 'name' => 'ana'], 'DE89'], [$password, $form, $iban]);
+    }
 }

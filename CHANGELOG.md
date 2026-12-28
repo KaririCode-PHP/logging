@@ -8,11 +8,14 @@ follows [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- A log call never changes the variables of the caller. Before, `SanitizationProcessor`,
+  which every channel built from configuration runs, wrote `***` through PHP references
+  in the context, such as those that `foreach ($user as &$field)` leaves in an array.
 - Redaction by key name now reaches every key inside an object of the context,
   arrays included, at any depth (CWE-532). Update if your application logs objects.
 - The names you add to `SanitizationProcessor` also apply inside objects. An object
-  that holds one reaches the handlers as an array of its redacted public data;
-  before, it was still the object.
+  that holds one, or that refers back to itself, reaches the handlers as an array of
+  its redacted public data; before, it was still the object.
 
 ### Fixed
 

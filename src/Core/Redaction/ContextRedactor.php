@@ -25,7 +25,10 @@ use UnitEnum;
  * ContextNormalizer would write for it, redacted; an object with nothing
  * to redact stays the object it was. A property marked `#[SensitiveField]`
  * keeps its own replacement in that data, and one that cannot be read is
- * replaced by the marker.
+ * replaced by the marker. An object that refers back to itself is replaced
+ * too, whatever it holds: below itself it is named, and a member of the
+ * cycle found again elsewhere keeps the data written the first time. The
+ * fields and the objects of the caller are never changed.
  *
  * Preconditions: one instance per entry; it remembers the objects it saw.
  *
@@ -69,22 +72,28 @@ final class ContextRedactor
      */
     public function fields(array $fields, int $depth = 0): array
     {
-        $redacted = $fields;
+        // Built key by key: a copy of $fields would share its PHP references with the caller, and a marker written there would reach the caller's variable.
+        $redacted = [];
+        $changed = false;
 
         /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($fields as $key => $value) {
             if ($this->names->contains((string) $key)) {
                 $redacted[$key] = $this->marker;
-            } elseif (is_array($value) || (is_object($value) && $this->opens($value))) {
-                $written = $this->nested($value, $depth);
+                $changed = true;
 
-                if ($written !== $value) {
-                    $redacted[$key] = $written;
-                }
+                continue;
+            }
+
+            $redacted[$key] = $value;
+
+            if (is_array($value) || (is_object($value) && $this->opens($value))) {
+                $redacted[$key] = $this->nested($value, $depth);
+                $changed = $changed || $redacted[$key] !== $value;
             }
         }
 
-        return $redacted;
+        return $changed ? $redacted : $fields;
     }
 
     /** The objects ContextNormalizer writes by their properties; the others have a text of their own, exceptions included. */
