@@ -22,6 +22,8 @@ follows [Semantic Versioning](https://semver.org/).
 - `onFailure` receives a `DeliveryException` for every entry that `BufferedHandler`
   held and could not write, also when `close()` or the destructor writes the batch.
   Before, a failed batch was reported once, or not at all.
+- `ObservabilityBridge` around a `BufferedHandler` counts each entry that the buffer
+  lost later as failed. Before, a failed batch counted as one.
 - `RateSampler` and `AdaptiveSampler` keep every entry with an exception, also when
   `ExceptionProcessor` runs in the channel.
 - An unknown `level` in the configuration of a channel or handler throws

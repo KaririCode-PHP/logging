@@ -11,6 +11,7 @@ use KaririCode\Logging\Core\Handler\Delivery;
 use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\ValueObject\HandlerMetrics;
 use KaririCode\Logging\ValueObject\LogEntry;
+use WeakReference;
 
 // ── Integration: ObservabilityBridge ─────────────────────────────────
 // Counts and times what a handler writes, for a metrics exporter.
@@ -19,9 +20,12 @@ use KaririCode\Logging\ValueObject\LogEntry;
 /**
  * Wraps a handler and measures it for an observability system: entries
  * received, written and lost (a false return or an exception, which it
- * passes on), entries per level, and the time of each write. snapshot()
- * returns the figures as HandlerMetrics for an exporter to publish under
- * its own names; reset() starts over, for exporters that want deltas.
+ * passes on), entries per level, and the time of each write. An entry that
+ * a BufferedHandler inside it holds counts as written, and moves to lost
+ * when the buffer could not write it. snapshot() returns the figures as
+ * HandlerMetrics for an exporter to publish under its own names; reset()
+ * starts over, for exporters that want deltas: an entry held before it and
+ * lost after it adds to the lost entries of the new period alone.
  *
  * Preconditions: none.
  *
@@ -66,6 +70,12 @@ final class ObservabilityBridge implements DeferredHandler
     /** @var array<string, int> */
     private array $levels = [];
 
+    /** How many times reset() ran: a loss moves a count only within the period of its entry. */
+    private int $period = 0;
+
+    /** Entries lost after they were counted as written and given without `$onLoss`. */
+    private int $unreported = 0;
+
     public function __construct(
         private readonly Handler $inner,
     ) {}
@@ -88,12 +98,14 @@ final class ObservabilityBridge implements DeferredHandler
         $level = $entry->level->toPsr3String();
         $this->levels[$level] = ($this->levels[$level] ?? 0) + 1;
         $written = false;
+        $unreported = $this->unreported;
         $start = hrtime(true);
 
         try {
-            $written = Delivery::to(handler: $this->inner, entry: $entry, onLoss: $onLoss);
+            $written = Delivery::to(handler: $this->inner, entry: $entry, onLoss: $this->counting($onLoss));
 
-            return $written;
+            // A loss that no report told of is told by the result, as BufferedHandler does.
+            return $written && $this->unreported === $unreported;
         } finally {
             $this->lastMs = (float) (hrtime(true) - $start) / 1e6;
             $this->totalMs += $this->lastMs;
@@ -103,6 +115,42 @@ final class ObservabilityBridge implements DeferredHandler
             } else {
                 ++$this->failed;
             }
+        }
+    }
+
+    /**
+     * The report given to the inner handler: it counts the loss, then passes
+     * it on. A buffer keeps it with the entry, so it holds this bridge weakly:
+     * a cycle would delay the destructor that writes the buffer.
+     *
+     * @param (Closure(DeliveryException, LogEntry): void)|null $onLoss
+     *
+     * @return Closure(DeliveryException, LogEntry): void
+     */
+    private function counting(?Closure $onLoss): Closure
+    {
+        $bridge = WeakReference::create($this);
+        $period = $this->period;
+
+        return static function (DeliveryException $failure, LogEntry $entry) use ($bridge, $period, $onLoss): void {
+            $bridge->get()?->countLoss(period: $period, reported: $onLoss !== null);
+
+            if ($onLoss !== null) {
+                $onLoss($failure, $entry);
+            }
+        };
+    }
+
+    private function countLoss(int $period, bool $reported): void
+    {
+        ++$this->failed;
+
+        if ($period === $this->period) {
+            --$this->handled;
+        }
+
+        if (!$reported) {
+            ++$this->unreported;
         }
     }
 
@@ -132,6 +180,7 @@ final class ObservabilityBridge implements DeferredHandler
 
     public function reset(): void
     {
+        ++$this->period;
         $this->total = 0;
         $this->handled = 0;
         $this->failed = 0;

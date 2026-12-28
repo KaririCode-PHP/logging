@@ -161,6 +161,73 @@ final class LostEntriesTest extends TestCase
         self::assertSame(['direct'], array_column($this->lost, 0));
     }
 
+    /** @return iterable<string, array{bool}> */
+    public static function withAndWithoutACallback(): iterable
+    {
+        yield 'with onFailure' => [true];
+        yield 'without onFailure' => [false];
+    }
+
+    #[DataProvider('withAndWithoutACallback')]
+    #[Test]
+    public function aMeterAroundABufferCountsTheEntriesLostLater(bool $callback): void
+    {
+        $meter = new ObservabilityBridge(new BufferedHandler(target: $this->losing('one', 'two'), bufferSize: 3));
+        $logger = $callback ? $this->logger($meter) : new ChannelLogger(channel: 'app', handlers: [$meter]);
+
+        $logger->info('one');
+        $logger->info('two');
+        self::assertSame([2, 2, 0], self::figures($meter));
+        $logger->info('three');
+
+        self::assertSame([3, 1, 2], self::figures($meter));
+        self::assertSame($callback ? ['one', 'two'] : [], array_column($this->lost, 0));
+    }
+
+    #[Test]
+    public function aLossAfterAResetIsCountedInTheNewPeriod(): void
+    {
+        $meter = new ObservabilityBridge(new BufferedHandler(target: $this->losing('one'), bufferSize: 10));
+        $this->logger($meter)->info('one');
+
+        $meter->reset();
+        $meter->close();
+
+        self::assertSame([0, 0, 1], self::figures($meter), 'no figure goes below zero');
+        self::assertSame(['one'], array_column($this->lost, 0));
+    }
+
+    #[Test]
+    public function aMeterWithoutAReportStillAnswersForTheEntriesLostWithThisOne(): void
+    {
+        $meter = new ObservabilityBridge(new BufferedHandler(target: $this->losing('one'), bufferSize: 2));
+
+        self::assertTrue($meter->handle(Entries::at(message: 'one')));
+        self::assertFalse($meter->handle(Entries::at(message: 'two')), 'the only sign of the loss for a handler of the application');
+        self::assertTrue($meter->handle(Entries::at(message: 'three')));
+
+        self::assertSame([3, 2, 1], self::figures($meter));
+    }
+
+    #[Test]
+    public function aMeteredBufferStillGoesAwayWithItsLogger(): void
+    {
+        $logger = $this->logger(new ObservabilityBridge(new BufferedHandler(target: new RecordingHandler(result: false), bufferSize: 10)));
+        $logger->info('one');
+
+        unset($logger);
+
+        self::assertSame(['one'], array_column($this->lost, 0), 'what the meter gives the buffer makes no cycle');
+    }
+
+    /** @return array{int, int, int} received, written and lost */
+    private static function figures(ObservabilityBridge $meter): array
+    {
+        $metrics = $meter->snapshot();
+
+        return [$metrics->entriesTotal, $metrics->entriesHandled, $metrics->entriesFailed];
+    }
+
     private function logger(Handler $handler): ChannelLogger
     {
         $lost = &$this->lost;
@@ -170,15 +237,16 @@ final class LostEntriesTest extends TestCase
         });
     }
 
-    private function losing(string $message): Handler
+    private function losing(string ...$messages): Handler
     {
-        return new class ($message) implements Handler {
-            public function __construct(private readonly string $message) {}
+        return new class (array_values($messages)) implements Handler {
+            /** @param list<string> $messages */
+            public function __construct(private readonly array $messages) {}
 
             #[\Override]
             public function handle(LogEntry $entry): bool
             {
-                return $entry->message !== $this->message;
+                return !in_array($entry->message, $this->messages, true);
             }
 
             #[\Override]
