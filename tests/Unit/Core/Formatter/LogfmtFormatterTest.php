@@ -128,4 +128,18 @@ final class LogfmtFormatterTest extends TestCase
             )),
         );
     }
+
+    /** Written before every pair of the map, a key of 100 KB with 10,000 pairs would take 1 GB. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aMapUnderAVeryLongKeyIsWrittenAsJson(): void
+    {
+        $longest = str_repeat('k', 1_000);
+
+        self::assertSame(
+            self::PREFIX . "msg=Paid {$longest}.a=1 {$longest}k=" . '"{\\"a\\":1}"' . "\n",
+            new LogfmtFormatter()->format(Entries::at(context: [$longest => ['a' => 1], $longest . 'k' => ['a' => 1]])),
+        );
+        self::assertLessThan(500_000, strlen(new LogfmtFormatter()->format(Entries::at(context: [str_repeat('k', 100_000) => array_fill(5, 10_000, 'v')]))));
+    }
 }

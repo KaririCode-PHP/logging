@@ -18,6 +18,8 @@ follows [Semantic Versioning](https://semver.org/).
   large graph could take all memory (CWE-770).
 - `SanitizationProcessor` names an array that holds itself through a PHP reference
   `[circular array]`. Before, such an array was written again on each path.
+- `LogfmtFormatter` writes a map under a key longer than 1,000 bytes as JSON. Before,
+  each pair of the map repeated the key, and one entry could take all memory (CWE-770).
 - Redaction by key name now reaches every key inside an object of the context,
   arrays included, at any depth (CWE-532). Update if your application logs objects.
 - The names you add to `SanitizationProcessor` also apply inside objects. An object

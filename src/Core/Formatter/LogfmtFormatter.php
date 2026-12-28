@@ -14,8 +14,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
 
 /**
  * Writes each entry as logfmt: `ts=… level=info channel=app msg=Paid
- * order=42`. Nested context maps become dotted keys (`user.id=7`), lists
- * become JSON. Keys keep letters, digits, ".", "_" and "-"; other
+ * order=42`. Nested context maps become dotted keys (`user.id=7`); lists,
+ * and maps under a key longer than 1,000 bytes, become JSON. Keys keep letters, digits, ".", "_" and "-"; other
  * characters become "_". A value is written bare only when it is printable
  * ASCII without spaces, quotes, "=" or "\"; otherwise it is quoted, with
  * quotes, backslashes and control characters escaped. A context or extra
@@ -59,6 +59,9 @@ final readonly class LogfmtFormatter implements Formatter
     private const string BARE = '/\A[!#-<>-\[\]-~]+\z/';
 
     private const string KEY_UNSAFE = '/[^A-Za-z0-9_.-]/';
+
+    /** The bytes of a dotted key before a map under it is written as JSON: each pair repeats the key, so a long one would multiply. */
+    private const int LONGEST_PREFIX = 1_000;
 
     public function __construct(
         private ContextNormalizer $normalizer = new ContextNormalizer(),
@@ -138,7 +141,7 @@ final readonly class LogfmtFormatter implements Formatter
         foreach ($fields as $key => $value) {
             $name = $prefix . self::key((string) $key);
 
-            if (is_array($value) && $value !== [] && !array_is_list($value)) {
+            if (is_array($value) && !array_is_list($value) && strlen($name) <= self::LONGEST_PREFIX) {
                 // Appended pair by pair: spreading into $flat would copy it once per nested map (KC-PERF-007).
                 foreach (self::flatten($value, $name . '.') as $pair) {
                     $flat[] = $pair;

@@ -81,7 +81,7 @@ src/
 |---|---|
 | JsonFormatter | `{"timestamp","level","level_code","channel","message","context"?,"trace_id"?,"span_id"?,"parent_span_id"?,"extra"?}` and "\n"; invalid UTF-8 → U+FFFD; an encoding failure replaces context and extra with `{"__encoding_error": …}` |
 | LineFormatter | `[Y-m-d\TH:i:s.vP] channel.LEVEL: message {context} {extra} [trace:id]` and "\n" |
-| LogfmtFormatter | `ts=… level=… channel=… msg=… trace_id=… span_id=…`, then context and extra as dotted keys; colliding keys become `context.<key>`/`extra.<key>`, then `context.<key>.2` |
+| LogfmtFormatter | `ts=… level=… channel=… msg=… trace_id=… span_id=…`, then context and extra as dotted keys; a map under a key longer than 1,000 bytes becomes JSON; colliding keys become `context.<key>`/`extra.<key>`, then `context.<key>.2` |
 
 Every text field passes `Escaper` (ADR-005). `ContextNormalizer` turns
 values into JSON-safe data: exceptions (class, message, code,
