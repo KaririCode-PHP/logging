@@ -31,8 +31,20 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     (new JsonFormatter())->format($entry);
- *     // {"timestamp":"2026-11-28T13:14:15.123+00:00","level":"info","level_code":6,"channel":"app","message":"Paid","context":{"order":42}}
+ * ```php
+ * use KaririCode\Logging\Core\Formatter\JsonFormatter;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $entry = new LogEntry(LogLevel::Info, 'Paid', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'), ['order' => 42]);
+ *
+ * $line = new JsonFormatter()->format($entry);
+ *
+ * $record = json_decode($line, true);
+ * assert($record['level'] === 'info' && $record['context'] === ['order' => 42]);
+ * assert(substr_count($line, "\n") === 1);
+ * ```
  *
  * References: RFC 8259; JSON Lines; W3C Trace Context; ADR-005.
  *

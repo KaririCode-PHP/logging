@@ -23,6 +23,7 @@ use KaririCode\Logging\Core\Processor\TraceContextProcessor;
 use KaririCode\Logging\Tests\Unit\Double\Temporary;
 use KaririCode\Logging\ValueObject\LogEntry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -65,6 +66,7 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertStringContainsString('audit.NOTICE: Role changed {"password":"***"}', (string) file_get_contents($this->directory . '/audit.log'));
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function withoutDefaultUnknownNamesAreRejected(): void
     {
@@ -159,6 +161,7 @@ final class ConfiguratorBridgeTest extends TestCase
         $base->channel('app', ['processors' => ['request']]);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aFactoryMustReturnAProcessor(): void
     {
@@ -185,6 +188,7 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertSame([LogCode::EntryNotWritten, LogCode::EntryNotWritten], $failures);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function unknownNamesAreReported(): void
     {
@@ -210,6 +214,7 @@ final class ConfiguratorBridgeTest extends TestCase
         }
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function definitionsOfTheWrongShapeAreReported(): void
     {
@@ -238,6 +243,7 @@ final class ConfiguratorBridgeTest extends TestCase
         }
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function theNamespaceItselfMustHaveTheRightShape(): void
     {
@@ -259,12 +265,30 @@ final class ConfiguratorBridgeTest extends TestCase
         }
     }
 
-    #[Test]
-    public function anUnknownLevelNameIsALevelError(): void
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function unknownLevels(): iterable
     {
-        $this->expectException(InvalidLevelException::class);
+        yield 'of a channel' => [['level' => 'verbose']];
+        yield 'of a channel, empty' => [['level' => '']];
+        yield 'of a stream handler' => [['handlers' => [['type' => 'stdout', 'level' => 'verbose']]]];
+        yield 'of a rotating handler' => [['level' => 'info', 'handlers' => [['type' => 'rotating', 'path' => '/tmp/x', 'level' => 'verbose']]]];
+        yield 'of a handler, empty' => [['handlers' => [['type' => 'null', 'level' => '']]]];
+    }
 
-        new ConfiguratorBridge()->channel('app', ['level' => 'verbose']);
+    /** @param array<string, mixed> $definition */
+    #[DataProvider('unknownLevels')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function anUnknownLevelNameIsRefusedAndNeverReplaced(array $definition): void
+    {
+        try {
+            new ConfiguratorBridge()->registry(['channels' => ['app' => $definition]]);
+            self::fail('expected InvalidLevelException');
+        } catch (\Psr\Log\InvalidArgumentException $e) {
+            self::assertInstanceOf(InvalidLevelException::class, $e);
+            self::assertSame(LogCode::UnknownLevel, $e->errorCode);
+            self::assertStringNotContainsString('verbose', $e->getMessage());
+        }
     }
 
     #[Test]
@@ -332,6 +356,7 @@ final class ConfiguratorBridgeTest extends TestCase
     }
 
     /** @param array<string, mixed> $definition */
+    #[Group('fail-closed')]
     #[Test]
     #[DataProvider('channelsThatDoNotNameRedaction')]
     public function aChannelRedactsSecretsWithoutNamingTheProcessor(array $definition): void
@@ -357,6 +382,7 @@ final class ConfiguratorBridgeTest extends TestCase
         self::assertStringContainsString('sqlite::memory:', $written);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function redactionRunsAfterTheProcessorsThatAddFields(): void
     {

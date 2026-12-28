@@ -16,6 +16,7 @@ use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Core\Sampler\RateSampler;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use KaririCode\Logging\ValueObject\ChannelConfig;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -111,6 +112,7 @@ final class LoggersTest extends TestCase
         self::assertFalse(new ChannelRegistry($default)->has('anything'));
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function registryWithoutDefaultRejectsUnknownNames(): void
     {
@@ -176,6 +178,7 @@ final class LoggersTest extends TestCase
         self::assertSame([LogCode::EntryNotWritten], $failures);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function factoryRejectsAChannelConfiguredTwice(): void
     {

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Tests\Unit\Core\Sampler;
 
+use KaririCode\Logging\Contract\Processor;
+use KaririCode\Logging\Core\ChannelLogger;
+use KaririCode\Logging\Core\Processor\ExceptionProcessor;
+use KaririCode\Logging\Core\Processor\SanitizationProcessor;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\InvalidLevelException;
@@ -12,6 +16,8 @@ use KaririCode\Logging\Core\Sampler\AdaptiveSampler;
 use KaririCode\Logging\Core\Sampler\AlwaysSampler;
 use KaririCode\Logging\Core\Sampler\RateSampler;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
+use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Random\Engine\Mt19937;
@@ -37,6 +43,34 @@ final class SamplersTest extends TestCase
         self::assertTrue($sampler->shouldSample(Entries::at(level: LogLevel::Debug, context: ['exception' => new \RuntimeException()])));
         self::assertFalse($sampler->shouldSample(Entries::at(level: LogLevel::Debug, context: ['exception' => 'text'])));
         self::assertFalse($sampler->shouldSample(Entries::at(level: LogLevel::Warning)));
+    }
+
+    /** @return iterable<string, array{list<Processor>}> */
+    public static function pipelines(): iterable
+    {
+        yield 'no processor' => [[]];
+        yield 'the exception processor' => [[new ExceptionProcessor()]];
+        yield 'redaction, then the exception processor' => [[new SanitizationProcessor(['file']), new ExceptionProcessor()]];
+        yield 'the exception processor, then redaction' => [[new ExceptionProcessor(maxTraceDepth: 0), new SanitizationProcessor(['file'])]];
+    }
+
+    /** @param list<Processor> $processors */
+    #[DataProvider('pipelines')]
+    #[Test]
+    public function samplersKeepAnEntryWithAnExceptionWhateverTheProcessorsDoToIt(array $processors): void
+    {
+        $adaptive = $this->adaptive(target: 1, window: 1);
+        $this->overload($adaptive, entries: 100, seconds: 1.0);
+
+        foreach ([new RateSampler(defaultRate: 0.0), $adaptive] as $sampler) {
+            $handler = new RecordingHandler();
+            $logger = new ChannelLogger(channel: 'app', handlers: [$handler], processors: $processors, sampler: $sampler);
+
+            $logger->warning('retried', ['exception' => new \RuntimeException('timeout')]);
+            $logger->warning('routine', ['exception' => ['class' => 'economy']]);
+
+            self::assertSame(['retried'], $handler->messages());
+        }
     }
 
     #[Test]

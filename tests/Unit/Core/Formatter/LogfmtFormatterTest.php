@@ -7,6 +7,7 @@ namespace KaririCode\Logging\Tests\Unit\Core\Formatter;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -42,6 +43,7 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aLineBreakInAValueCannotStartAForgedRecord(): void
     {
@@ -69,6 +71,7 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function contextCannotReplaceTheRecordFields(): void
     {
@@ -93,6 +96,7 @@ final class LogfmtFormatterTest extends TestCase
         );
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function keysKeepOnlySafeCharacters(): void
     {
@@ -111,5 +115,31 @@ final class LogfmtFormatterTest extends TestCase
             $formatter->format(Entries::at(message: 'one')) . $formatter->format(Entries::at(message: 'two')),
             $formatter->formatBatch([Entries::at(message: 'one'), Entries::at(message: 'two')]),
         );
+    }
+
+    #[Test]
+    public function keysThatBecomeTheSameKeepEveryValue(): void
+    {
+        self::assertSame(
+            self::PREFIX . 'msg=Paid context.level=real context.level.2=x user_id=7 context.user_id=9 context.user_id.2=11 a.b=1 context.a.b=2 extra.a.b=3' . "\n",
+            new LogfmtFormatter()->format(Entries::at(
+                context: ['context.level' => 'real', 'level' => 'x', 'user_id' => 7, 'user id' => 9, 'user:id' => 11, 'a' => ['b' => 1], 'a.b' => 2],
+                extra: ['a' => ['b' => 3]],
+            )),
+        );
+    }
+
+    /** Written before every pair of the map, a key of 100 KB with 10,000 pairs would take 1 GB. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aMapUnderAVeryLongKeyIsWrittenAsJson(): void
+    {
+        $longest = str_repeat('k', 1_000);
+
+        self::assertSame(
+            self::PREFIX . "msg=Paid {$longest}.a=1 {$longest}k=" . '"{\\"a\\":1}"' . "\n",
+            new LogfmtFormatter()->format(Entries::at(context: [$longest => ['a' => 1], $longest . 'k' => ['a' => 1]])),
+        );
+        self::assertLessThan(500_000, strlen(new LogfmtFormatter()->format(Entries::at(context: [str_repeat('k', 100_000) => array_fill(5, 10_000, 'v')]))));
     }
 }

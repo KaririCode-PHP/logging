@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Core\Handler;
 
+use Closure;
 use Countable;
 use KaririCode\Logging\Contract\Handler;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
+use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\ValueObject\LogEntry;
 use Throwable;
 
@@ -29,11 +31,31 @@ use Throwable;
  * long-running worker should call close() at the end of each job, or the
  * buffer outlives it.
  *
- * Side effects: the target's, when it flushes.
+ * Side effects: the target's, when it flushes. The `onFailure` of the
+ * channel logger hears of each entry the target did not write, whether a
+ * later entry, close() or the destructor flushed it. A handler of your own
+ * around this one hides that: the logger then hears of a failed batch
+ * once, with the entry that caused the flush.
  *
  * Example:
  *
- *     $handler = new BufferedHandler(target: $fileHandler, bufferSize: 100, flushLevel: LogLevel::Error);
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\BufferedHandler;
+ * use KaririCode\Logging\Core\Handler\StreamHandler;
+ * use KaririCode\Logging\Core\Sink\StreamSink;
+ *
+ * $file = tempnam(sys_get_temp_dir(), 'log');
+ * $handler = new BufferedHandler(new StreamHandler(new StreamSink($file)), bufferSize: 100);
+ * $logger = new ChannelLogger('app', [$handler]);
+ *
+ * $logger->info('Cart loaded');
+ * assert(count($handler) === 1 && filesize($file) === 0);
+ *
+ * $logger->error('Payment failed');   // the error writes it together with its context
+ * assert(count($handler) === 0 && count(file($file)) === 2);
+ * unlink($file);
+ * ```
  *
  * References: ADR-002.
  *
@@ -41,9 +63,9 @@ use Throwable;
  *
  * @api
  */
-final class BufferedHandler implements Handler, Countable
+final class BufferedHandler implements DeferredHandler, Countable
 {
-    /** @var list<LogEntry> */
+    /** @var list<array{LogEntry, (Closure(DeliveryException, LogEntry): void)|null}> each entry with the report of its loss */
     private array $buffer = [];
 
     public function __construct(
@@ -65,17 +87,35 @@ final class BufferedHandler implements Handler, Countable
     #[\Override]
     public function handle(LogEntry $entry): bool
     {
+        return $this->handleDeferred($entry, null);
+    }
+
+    /**
+     * @param (Closure(DeliveryException, LogEntry): void)|null $onLoss
+     *
+     * @internal the channel logger hands `$onLoss` over; an application calls handle()
+     */
+    #[\Override]
+    public function handleDeferred(LogEntry $entry, ?Closure $onLoss): bool
+    {
         if (!$this->isHandling($entry)) {
             return false;
         }
 
-        $this->buffer[] = $entry;
+        if (!$entry->level->isAtLeast($this->flushLevel) && count($this->buffer) + 1 < $this->bufferSize) {
+            $this->buffer[] = [$entry, $onLoss];
 
-        if ($entry->level->isAtLeast($this->flushLevel) || count($this->buffer) >= $this->bufferSize) {
-            return $this->flush();
+            return true;
         }
 
-        return true;
+        $drained = $this->drain($onLoss);
+
+        try {
+            // With a report, the result speaks for this entry only: the others were reported one by one.
+            return Delivery::to(handler: $this->target, entry: $entry, onLoss: $onLoss) && ($drained || $onLoss !== null);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     #[\Override]
@@ -94,19 +134,7 @@ final class BufferedHandler implements Handler, Countable
     /** Writes and empties the buffer; true when every entry was written. */
     public function flush(): bool
     {
-        $entries = $this->buffer;
-        $this->buffer = [];
-        $written = true;
-
-        foreach ($entries as $entry) {
-            try {
-                $written = $this->target->handle($entry) && $written;
-            } catch (Throwable) {
-                $written = false;
-            }
-        }
-
-        return $written;
+        return $this->drain(null);
     }
 
     /** The entries held now. */
@@ -114,5 +142,39 @@ final class BufferedHandler implements Handler, Countable
     public function count(): int
     {
         return count($this->buffer);
+    }
+
+    /**
+     * Writes and empties the buffer, and reports each entry it lost.
+     *
+     * @param (Closure(DeliveryException, LogEntry): void)|null $onLoss for the entries that came without a report
+     */
+    private function drain(?Closure $onLoss): bool
+    {
+        $held = $this->buffer;
+        $this->buffer = [];
+        $written = true;
+
+        foreach ($held as [$entry, $own]) {
+            $report = $own ?? $onLoss;
+
+            try {
+                if (Delivery::to(handler: $this->target, entry: $entry, onLoss: $report)) {
+                    continue;
+                }
+
+                $loss = DeliveryException::notWritten($this->target::class);
+            } catch (Throwable $exception) {
+                $loss = DeliveryException::handlerFailed($this->target::class, $exception);
+            }
+
+            $written = false;
+
+            if ($report !== null) {
+                $report($loss, $entry);
+            }
+        }
+
+        return $written;
     }
 }

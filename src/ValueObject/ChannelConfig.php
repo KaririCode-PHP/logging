@@ -28,9 +28,24 @@ use KaririCode\Logging\Enum\LogLevel;
  *
  * Example:
  *
- *     $factory = new LoggerFactory([
- *         new ChannelConfig(name: 'http', minimumLevel: LogLevel::Info, handlers: [$stdout], processors: [new TraceContextProcessor()]),
- *     ]);
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\NullHandler;
+ * use KaririCode\Logging\Core\LoggerFactory;
+ * use KaririCode\Logging\Core\Processor\TraceContextProcessor;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\ChannelConfig;
+ *
+ * $http = new ChannelConfig(
+ *     name: 'http',
+ *     minimumLevel: LogLevel::Info,
+ *     handlers: [new NullHandler()],
+ *     processors: [new TraceContextProcessor()],
+ * );
+ * $factory = new LoggerFactory([$http]);
+ *
+ * assert($factory->create('http') instanceof ChannelLogger && $http->sampler === null);
+ * ```
  *
  * References: ADR-001; ARFA 1.3 P2 (immutable values).
  *

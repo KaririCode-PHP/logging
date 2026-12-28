@@ -35,9 +35,16 @@ use Stringable;
  *
  * Example:
  *
- *     $entry = LogEntry::now(level: LogLevel::Info, message: 'User {id} logged in', channel: 'auth', context: ['id' => 42]);
- *     $entry->interpolatedMessage();               // "User 42 logged in"
- *     $entry->withExtra(['pid' => getmypid()]);    // a copy with one more extra field
+ * ```php
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $entry = LogEntry::now(LogLevel::Info, 'User {id} logged in', 'auth', ['id' => 42]);
+ * $copy = $entry->withExtra(['pid' => 311]);
+ *
+ * assert($entry->interpolatedMessage() === 'User 42 logged in');
+ * assert($entry->extra === [] && $copy->extra === ['pid' => 311]);
+ * ```
  *
  * References: PSR-3 §1.2 and §1.3; ADR-001; ARFA 1.3 P2 (immutable values).
  *

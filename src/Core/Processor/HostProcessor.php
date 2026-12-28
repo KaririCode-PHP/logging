@@ -26,8 +26,18 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $entry = (new HostProcessor())->process($entry);
- *     $entry->extra['hostname']; // "web-7f9c"
+ * ```php
+ * use KaririCode\Logging\Core\Processor\HostProcessor;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $entry = new LogEntry(LogLevel::Info, 'Paid', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'), ['order' => 42]);
+ *
+ * $extra = new HostProcessor()->process($entry)->extra;
+ *
+ * assert(in_array(gethostname(), $extra, true) && in_array(getmypid(), $extra, true));
+ * ```
  *
  * References: ADR-001; OpenTelemetry semantic conventions (host.name, process.pid).
  *

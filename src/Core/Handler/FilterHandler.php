@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Core\Handler;
 
+use Closure;
 use KaririCode\Logging\Contract\Handler;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
+use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\ValueObject\LogEntry;
 
 // ── Handler: FilterHandler ───────────────────────────────────────────
@@ -28,7 +30,21 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $routine = new FilterHandler(inner: $fileHandler, minimumLevel: LogLevel::Debug, maximumLevel: LogLevel::Info);
+ * ```php
+ * use KaririCode\Logging\Core\Handler\FilterHandler;
+ * use KaririCode\Logging\Core\Handler\NullHandler;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $routine = new FilterHandler(
+ *     new NullHandler(),
+ *     minimumLevel: LogLevel::Debug,
+ *     maximumLevel: LogLevel::Info,
+ * );
+ *
+ * assert($routine->isHandling(LogEntry::now(LogLevel::Info, 'Cache warmed', 'app')));
+ * assert(!$routine->isHandling(LogEntry::now(LogLevel::Error, 'Disk full', 'app')));
+ * ```
  *
  * References: RFC 5424 §6.2.1; ADR-001.
  *
@@ -36,7 +52,7 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * @api
  */
-final readonly class FilterHandler implements Handler
+final readonly class FilterHandler implements DeferredHandler
 {
     public function __construct(
         private Handler $inner,
@@ -51,7 +67,18 @@ final readonly class FilterHandler implements Handler
     #[\Override]
     public function handle(LogEntry $entry): bool
     {
-        return $this->isHandling($entry) && $this->inner->handle($entry);
+        return $this->handleDeferred($entry, null);
+    }
+
+    /**
+     * @param (Closure(DeliveryException, LogEntry): void)|null $onLoss
+     *
+     * @internal the channel logger hands `$onLoss` over; an application calls handle()
+     */
+    #[\Override]
+    public function handleDeferred(LogEntry $entry, ?Closure $onLoss): bool
+    {
+        return $this->isHandling($entry) && Delivery::to(handler: $this->inner, entry: $entry, onLoss: $onLoss);
     }
 
     #[\Override]

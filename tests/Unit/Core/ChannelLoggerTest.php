@@ -15,6 +15,7 @@ use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use KaririCode\Logging\ValueObject\LogEntry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\InvalidArgumentException;
@@ -315,6 +316,7 @@ final class ChannelLoggerTest extends TestCase
     }
 
     #[DataProvider('invalidNames')]
+    #[Group('fail-closed')]
     #[Test]
     public function rejectsNamesThatCouldBreakALogLine(string $name): void
     {

@@ -28,7 +28,18 @@ use KaririCode\Logging\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $handler = new StreamHandler(sink: new SocketSink(host: 'tcp://logs.internal', port: 5170), formatter: new JsonFormatter());
+ * ```php
+ * use KaririCode\Logging\Core\Sink\SocketSink;
+ *
+ * // a local socket stands for the log collector
+ * $collector = stream_socket_server('tcp://127.0.0.1:0');
+ * $port = (int) parse_url('tcp://' . stream_socket_get_name($collector, false), PHP_URL_PORT);
+ * $sink = new SocketSink('127.0.0.1', $port, timeout: 1.0, persistent: false);
+ *
+ * assert($sink->write("one record\n") && $sink->failures() === 0);
+ * assert(fgets(stream_socket_accept($collector)) === "one record\n");
+ * $sink->close();
+ * ```
  *
  * References: ADR-002; PHP manual, fsockopen() and stream_set_timeout().
  *
@@ -59,7 +70,7 @@ final class SocketSink implements Sink
     {
         $socket = $this->connect();
 
-        if ($socket !== null && StreamWriter::writeAll($socket, $data)) {
+        if ($socket !== null && StreamWriter::write($socket, $data) === strlen($data)) {
             return true;
         }
 

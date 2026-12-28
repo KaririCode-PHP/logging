@@ -24,7 +24,15 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $registry->register('debug', new ChannelLogger(channel: 'debug', handlers: [new NullHandler()]));
+ * ```php
+ * use KaririCode\Logging\Core\Handler\NullHandler;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $handler = new NullHandler();
+ *
+ * assert($handler->handle(LogEntry::now(LogLevel::Debug, 'Ignored', 'debug')));
+ * ```
  *
  * References: ADR-001.
  *

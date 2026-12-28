@@ -29,8 +29,16 @@ use KaririCode\Logging\Exception\InvalidTraceContextException;
  *
  * Example:
  *
- *     $trace = TraceContext::fromTraceparent($request->getHeaderLine('traceparent')) ?? TraceContext::generate();
- *     $logger->info('Paid', ['order' => 42]); // with TraceContextProcessor(static fn () => $trace)
+ * ```php
+ * use KaririCode\Logging\ValueObject\TraceContext;
+ *
+ * $header = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+ *
+ * $trace = TraceContext::fromTraceparent($header) ?? TraceContext::generate();
+ *
+ * assert($trace->traceId === '4bf92f3577b34da6a3ce929d0e0e4736');
+ * assert($trace->parentSpanId === '00f067aa0ba902b7' && $trace->spanId !== $trace->parentSpanId);
+ * ```
  *
  * References: W3C Trace Context §3.2; ADR-001.
  *

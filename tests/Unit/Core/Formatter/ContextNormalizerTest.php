@@ -9,6 +9,7 @@ use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Core\Formatter\ContextNormalizer;
 use KaririCode\Logging\Tests\Unit\Double\Customer;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -150,6 +151,7 @@ final class ContextNormalizerTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function objectsShowTheirPublicPropertiesAndHideSensitiveOnes(): void
     {
         $customer = new Customer(name: 'Ana', taxId: '123.456.789-09', card: '4111 1111 1111 1111');
@@ -159,6 +161,38 @@ final class ContextNormalizerTest extends TestCase
             new ContextNormalizer()->normalize($customer),
         );
         self::assertSame('private values are not written', $customer->password());
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theKeysOfAnArrayInsideAnObjectAreCheckedAtEveryDepth(): void
+    {
+        $request = new \stdClass();
+        $request->headers = ['Authorization' => 'Bearer x', 'Accept' => 'json'];
+        $request->parts = [['name' => 'ana', 'form' => ['password' => 'p']]];
+        $request->inner = (object) ['options' => ['X-Api-Key' => 'k', 'retries' => 2]];
+
+        self::assertSame(
+            ['request' => [
+                '__class' => 'stdClass',
+                'headers' => ['Authorization' => '***', 'Accept' => 'json'],
+                'parts' => [['name' => 'ana', 'form' => ['password' => '***']]],
+                'inner' => ['__class' => 'stdClass', 'options' => ['X-Api-Key' => '***', 'retries' => 2]],
+            ]],
+            new ContextNormalizer()->normalize(['request' => $request]),
+        );
+    }
+
+    /** A channel built in code without a SanitizationProcessor writes the keys of its context as given (ADR-009). */
+    #[Test]
+    public function theKeysOfAnArrayOutsideAnObjectAreLeftToTheProcessor(): void
+    {
+        $context = ['before' => (object) ['a' => 1], 'form' => ['password' => 'p']];
+
+        self::assertSame(
+            ['before' => ['__class' => 'stdClass', 'a' => 1], 'form' => ['password' => 'p']],
+            new ContextNormalizer()->normalize($context),
+        );
     }
 
     #[Test]
@@ -241,5 +275,83 @@ final class ContextNormalizerTest extends TestCase
         self::assertGreaterThan(1, count($exception->getTrace()));
         self::assertIsArray($normalized['trace']);
         self::assertCount(count($exception->getTrace()), $normalized['trace']);
+    }
+
+    /** Objects that list each other: every path through them is another copy, so depth alone allows 40! / 31! of them. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function objectsThatReferToManyOthersCannotExhaustTheMemory(): void
+    {
+        $users = array_map(static fn(int $id): object => (object) ['id' => $id, 'friends' => []], range(1, 40));
+
+        foreach ($users as $user) {
+            foreach ($users as $other) {
+                if ($user !== $other) {
+                    $user->friends[] = $other;
+                }
+            }
+        }
+
+        $normalized = new ContextNormalizer()->normalize(['user' => $users[0]]);
+
+        self::assertIsArray($normalized);
+        // One marker for each level left open, and "__class", which is not an item, for each object.
+        self::assertLessThan(20_100, count($normalized, \COUNT_RECURSIVE));
+        self::assertStringContainsString('[max items reached]', (string) json_encode($normalized));
+    }
+
+    #[Test]
+    public function theItemsOfOneValueAreCountedTogether(): void
+    {
+        $list = range(1, 9_998);
+
+        $normalized = new ContextNormalizer()->normalize(['a' => 1, 'list' => $list]);
+        self::assertSame(['a' => 1, 'list' => $list], $normalized, 'ten thousand items are written');
+
+        $normalized = new ContextNormalizer()->normalize(['a' => 1, 'list' => $list, 'cut' => 'x', 'dropped' => 'y']);
+        self::assertSame(['a' => 1, 'list' => $list, 'cut' => '[max items reached]'], $normalized);
+
+        $object = (object) ['a' => 1, 'list' => $list, 'cut' => 'x', 'dropped' => 'y'];
+        self::assertSame(['__class' => 'stdClass', 'a' => 1, 'list' => $list, 'cut' => '[max items reached]'], new ContextNormalizer()->normalize($object));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theFramesAndCausesOfExceptionsAreItemsToo(): void
+    {
+        $exception = new \RuntimeException('effect', 0, new \RuntimeException('cause'));
+        $frames = count($exception->getTrace());
+        self::assertGreaterThan(1, $frames);
+
+        $normalizer = new ContextNormalizer();
+        // The list and the exception are two items; what is left is one frame, or all frames and no cause.
+        $oneFrame = $normalizer->normalize(['list' => range(1, 9_997), 'error' => $exception]);
+        $noCause = $normalizer->normalize(['list' => range(1, 9_998 - $frames), 'error' => $exception]);
+        self::assertIsArray($oneFrame);
+        self::assertIsArray($oneFrame['error']);
+        self::assertIsArray($oneFrame['error']['trace']);
+        self::assertCount(2, $oneFrame['error']['trace']);
+        self::assertSame('[max items reached]', $oneFrame['error']['trace'][1]);
+        self::assertSame('[max items reached]', $oneFrame['error']['previous']);
+        self::assertIsArray($noCause);
+        self::assertIsArray($noCause['error']);
+        self::assertIsArray($noCause['error']['trace']);
+        self::assertCount($frames, $noCause['error']['trace']);
+        self::assertSame('[max items reached]', $noCause['error']['previous']);
+
+        $errors = $normalizer->normalize(array_fill(0, 5_000, $exception));
+        self::assertIsArray($errors);
+        // Besides its items, an exception writes its class, message, code, file and the keys of its trace.
+        self::assertLessThan(80_000, count($errors, \COUNT_RECURSIVE));
+    }
+
+    #[Test]
+    public function eachValueHasItsOwnItems(): void
+    {
+        $normalizer = new ContextNormalizer();
+        $list = range(1, 10_000);
+
+        self::assertSame($list, $normalizer->normalize($list));
+        self::assertSame($list, $normalizer->normalize($list));
     }
 }

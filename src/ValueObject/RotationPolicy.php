@@ -18,8 +18,8 @@ use KaririCode\Logging\Exception\ConfigurationException;
  * to delete: one file per value of `dateFormat` in `timezone` (one per day
  * by default), at most `maxFiles` of them (0 keeps every file). The
  * format must survive a round trip through DateTimeImmutable, so the
- * handler can read the date back from a file name and delete only files it
- * wrote, oldest first.
+ * handler can read the date back from a file name and delete only files
+ * named as it names them, oldest first, whoever wrote them.
  *
  * Preconditions: `maxFiles` is 0 or more; `dateFormat` writes only
  * letters, digits, ".", "_" and "-" and parses back to the same text;
@@ -32,10 +32,17 @@ use KaririCode\Logging\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $handler = new RotatingFileHandler(
- *         basePath: '/var/log/app/app',
- *         policy: new RotationPolicy(maxFiles: 14, dateFormat: 'Y-m-d'),
- *     ); // writes /var/log/app/app-2026-11-28.log
+ * ```php
+ * use KaririCode\Logging\ValueObject\RotationPolicy;
+ *
+ * $policy = new RotationPolicy(
+ *     maxFiles: 14,
+ *     clock: static fn (): DateTimeImmutable => new DateTimeImmutable('2026-11-28 23:30:00 UTC'),
+ * );
+ *
+ * assert($policy->now()->format($policy->dateFormat) === '2026-11-28');
+ * assert($policy->parse('2026-13-01') === null);
+ * ```
  *
  * References: ADR-005; ARFA 1.3 P2 (immutable values).
  *

@@ -9,7 +9,6 @@ use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\ValueObject\LogEntry;
 use Random\Randomizer;
-use Throwable;
 
 // ── Sampler: RateSampler ─────────────────────────────────────────────
 // Keeps a fixed share of the entries of each level.
@@ -19,7 +18,8 @@ use Throwable;
  * Keeps a fixed share of routine entries, chosen at random: `levelRates`
  * maps PSR-3 level names to a rate from 0.0 (drop all) to 1.0 (keep all),
  * and levels it does not name use `defaultRate`. Errors and above, and
- * entries with an exception in their context, are always kept.
+ * entries with an exception under `exception`, as a Throwable or as the
+ * structure of ExceptionProcessor, are always kept.
  *
  * Preconditions: keys of `levelRates` are PSR-3 level names (otherwise
  * InvalidLevelException); every rate is from 0.0 to 1.0 (otherwise
@@ -31,7 +31,16 @@ use Throwable;
  *
  * Example:
  *
- *     $sampler = new RateSampler(levelRates: ['debug' => 0.01, 'info' => 0.1]); // warnings and above all kept
+ * ```php
+ * use KaririCode\Logging\Core\Sampler\RateSampler;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $sampler = new RateSampler(levelRates: ['debug' => 0.0]);
+ *
+ * assert(!$sampler->shouldSample(LogEntry::now(LogLevel::Debug, 'Cache hit', 'app')));
+ * assert($sampler->shouldSample(LogEntry::now(LogLevel::Error, 'Cache down', 'app')));
+ * ```
  *
  * References: ADR-001; PHP manual, Random\Randomizer::nextFloat().
  *
@@ -63,7 +72,7 @@ final readonly class RateSampler implements Sampler
     #[\Override]
     public function shouldSample(LogEntry $entry): bool
     {
-        if ($entry->level->isError() || ($entry->context['exception'] ?? null) instanceof Throwable) {
+        if (AlwaysKept::includes($entry)) {
             return true;
         }
 

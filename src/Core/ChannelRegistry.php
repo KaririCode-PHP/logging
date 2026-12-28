@@ -27,9 +27,17 @@ use Psr\Log\LoggerInterface;
  *
  * Example:
  *
- *     $registry = new ChannelRegistry(defaultLogger: $appLogger);
- *     $registry->register('audit', $auditLogger);
- *     $registry->get('billing'); // $appLogger
+ * ```php
+ * use KaririCode\Logging\Core\ChannelRegistry;
+ * use KaririCode\Logging\Core\NullLogger;
+ *
+ * $app = new NullLogger();
+ * $registry = new ChannelRegistry(defaultLogger: $app);
+ * $registry->register('audit', new NullLogger());
+ *
+ * assert($registry->get('audit') !== $app);
+ * assert($registry->get('billing') === $app);   // not registered: the default
+ * ```
  *
  * References: ADR-001; PSR-3.
  *

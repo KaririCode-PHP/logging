@@ -30,13 +30,25 @@ use Throwable;
  *
  * Example:
  *
- *     $logger = new ChannelLogger(
- *         channel: 'app',
- *         handlers: [$handler],
- *         onFailure: static function (DeliveryException $failure): void {
- *             error_log($failure->getMessage()); // [LOG_2940] Handler App\FileHandler did not write the entry.
- *         },
- *     );
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\StreamHandler;
+ * use KaririCode\Logging\Core\Sink\StreamSink;
+ * use KaririCode\Logging\Exception\DeliveryException;
+ * use KaririCode\Logging\Exception\LogCode;
+ *
+ * $failures = [];
+ * $unreachable = new StreamSink('/proc/nowhere/app.log', directoryPermissions: null);
+ * $logger = new ChannelLogger('app', [new StreamHandler($unreachable)],
+ *     onFailure: function (DeliveryException $failure) use (&$failures): void {
+ *         $failures[] = $failure;
+ *     });
+ *
+ * $logger->info('Paid');   // the caller is not disturbed
+ *
+ * assert($failures[0]->errorCode === LogCode::EntryNotWritten);
+ * assert($failures[0]->handler === StreamHandler::class);
+ * ```
  *
  * References: ADR-002, ADR-004; Spec V4.3.3 §8.4 (Runtime family); OWASP
  * ASVS 5.0 V16.3.

@@ -3,11 +3,11 @@
     "php_version": "8.4.28",
     "lanes": {
         "logging-log/jit": {
-            "instructions": 90731200,
+            "instructions": 91500996,
             "ratio": null
         },
         "logging-log/opcache": {
-            "instructions": 111435652,
+            "instructions": 113353578,
             "ratio": null
         }
     }

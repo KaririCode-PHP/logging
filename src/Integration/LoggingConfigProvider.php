@@ -26,8 +26,17 @@ use KaririCode\Contract\Configuration\ConfigProvider;
  *
  * Example:
  *
- *     $configuration = (new ConfigurationBuilder())->withProvider(new LoggingConfigProvider())->build();
- *     $registry = (new ConfiguratorBridge())->registry($configuration->get('logging'));
+ * ```php
+ * use KaririCode\Logging\Integration\ConfiguratorBridge;
+ * use KaririCode\Logging\Integration\LoggingConfigProvider;
+ *
+ * $provider = new LoggingConfigProvider();
+ *
+ * // an application that configures nothing still has an "app" channel on standard error
+ * $registry = new ConfiguratorBridge()->registry($provider->defaults());
+ *
+ * assert($provider->namespace() === 'logging' && $registry->channels() === ['app']);
+ * ```
  *
  * References: kariricode/contract Configuration\ConfigProvider; ADR-007.
  *

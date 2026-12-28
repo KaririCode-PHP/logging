@@ -23,7 +23,18 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $logger = new ChannelLogger(channel: 'audit', handlers: [$handler], sampler: new AlwaysSampler());
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\NullHandler;
+ * use KaririCode\Logging\Core\Sampler\AlwaysSampler;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $logger = new ChannelLogger('audit', [new NullHandler()], sampler: new AlwaysSampler());
+ * $logger->info('Role changed');
+ *
+ * assert(new AlwaysSampler()->shouldSample(LogEntry::now(LogLevel::Debug, 'Trace', 'audit')));
+ * ```
  *
  * References: ADR-001.
  *

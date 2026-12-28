@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\Logging 4.0
 
 - **Version:** 4.0.0
-- **Standards:** KaririCode Specification V4.3.3; ARFA 1.3 level 1 (Structural); OWASP ASVS 5.0 level 2; PSR-3
+- **Standards:** KaririCode Specification 4.11.0; ARFA 1.3 level 1 (Structural); OWASP ASVS 5.0 level 2; PSR-3
 - **Error code block:** LOG 2900–2999 (ADR-004)
 
 ## 1. Purpose
@@ -19,9 +19,10 @@ src/
 ├── Contract/      7 interfaces: Formatter, Handler, Processor, Sampler, Sink, ChannelRegistry, LoggerFactory
 ├── Core/          ChannelLogger, Logger, ChannelRegistry, LoggerFactory, NullLogger
 │   ├── Formatter/ JsonFormatter, LineFormatter, LogfmtFormatter, ContextNormalizer; Escaper and StackFrame (internal)
-│   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler
+│   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler; DeferredHandler and Delivery (internal)
 │   ├── Processor/ TraceContext, Timestamp, Host, Memory, Exception, Sanitization
-│   ├── Sampler/   AlwaysSampler, RateSampler, AdaptiveSampler
+│   ├── Redaction/ SensitiveNames, ContextRedactor (internal)
+│   ├── Sampler/   AlwaysSampler, RateSampler, AdaptiveSampler; AlwaysKept (internal)
 │   └── Sink/      StreamSink, SocketSink, StdoutSink, NullSink; StreamWriter (internal)
 ├── Enum/          LogLevel (pure)
 ├── Exception/     LogCode, the marker LoggingException and four final exceptions
@@ -55,7 +56,9 @@ src/
 5. Each handler whose `isHandling()` accepts the entry gets it; a
    `false` result (2940) or an exception (2941) loses it for that handler.
 6. Failures in steps 3–5 and in `close()` reach `onFailure`, if given,
-   as `DeliveryException` with the entry; nothing reaches the caller.
+   as `DeliveryException` with the entry; nothing reaches the caller. An
+   entry that `BufferedHandler` held is reported when the write fails, by
+   a later call, `close()` or the destructor.
 
 ## 5. Values
 
@@ -78,30 +81,38 @@ src/
 |---|---|
 | JsonFormatter | `{"timestamp","level","level_code","channel","message","context"?,"trace_id"?,"span_id"?,"parent_span_id"?,"extra"?}` and "\n"; invalid UTF-8 → U+FFFD; an encoding failure replaces context and extra with `{"__encoding_error": …}` |
 | LineFormatter | `[Y-m-d\TH:i:s.vP] channel.LEVEL: message {context} {extra} [trace:id]` and "\n" |
-| LogfmtFormatter | `ts=… level=… channel=… msg=… trace_id=… span_id=…`, then context and extra as dotted keys; colliding keys become `context.<key>`/`extra.<key>` |
+| LogfmtFormatter | `ts=… level=… channel=… msg=… trace_id=… span_id=…`, then context and extra as dotted keys; a map under a key longer than 1,000 bytes becomes JSON; colliding keys become `context.<key>`/`extra.<key>`, then `context.<key>.2` |
 
 Every text field passes `Escaper` (ADR-005). `ContextNormalizer` turns
 values into JSON-safe data: exceptions (class, message, code,
 file:line, frames, previous), dates (RFC 3339 with milliseconds), enums,
 Stringable objects, other objects by public properties with
 `#[SensitiveField]` replaced, cycles named, strings cut at
-`maxStringLength`, nesting cut at `maxDepth`, INF and NaN as strings.
+`maxStringLength`, nesting cut at `maxDepth`, array elements, properties,
+frames and causes cut at 10,000 for one value, INF and NaN as strings.
+Inside an object it writes `***` for every property and array key with a
+sensitive name. `SanitizationProcessor` redacts the arrays of context and
+extra and, when it was given additional names, the objects in them: one
+that holds a sensitive name is replaced by its redacted public data. It
+reads 10,000 items of each and replaces later nested values with its
+marker; an array found below itself through a reference is named.
 
 ## 7. Handlers and Sinks
 
 | Type | Behaviour |
 |---|---|
 | StreamHandler | formats entries at or above its level and writes them to its sink |
-| RotatingFileHandler | `<base>-<date>.log`; on a new date closes the old file and deletes the oldest of its own files beyond `maxFiles`, counting the current one |
+| RotatingFileHandler | `<base>-<date>.log`; on a new date closes the old file and deletes the oldest files of that name pattern beyond `maxFiles`, counting the current one (ADR-010) |
 | FilterHandler | a band `[minimumLevel, maximumLevel]`; an empty band is rejected (2990) |
-| BufferedHandler | flushes at `bufferSize`, on an entry at `flushLevel` or above, on `close()` and on destruction; `flush()` writes all and reports loss |
-| FallbackHandler | the fallback writes what the primary does not want, does not write or throws on |
+| BufferedHandler | flushes at `bufferSize`, on an entry at `flushLevel` or above, on `close()` and on destruction; `flush()` writes all and reports loss; each entry it could not write reaches `onFailure` |
+| FallbackHandler | the fallback writes what the primary does not want, does not write or throws on; not what a `BufferedHandler` as primary loses later |
 | StreamSink | lazy open, directory creation for plain paths, exclusive lock per write, writing modes a, w, c, x (with b) |
 | SocketSink | lazy connect with timeout, optional persistence, reconnect after a failed write |
 | StdoutSink | `php://stdout` or `php://stderr`, opened lazily |
 
 Sinks complete partial writes (`StreamWriter`) and return false on
-failure.
+failure. After a record written in part, `StreamSink` starts the next one
+with a line break.
 
 ## 8. Error Model
 
@@ -145,11 +156,13 @@ value are deprecated until 6.0.0.
   entries per second are within the target, else max(minimumRate,
   target / observed); within a window, the first of every round(1/rate)
   routine entries is kept.
-- Both keep every error (Error and above) and every entry with a
-  Throwable under `exception`.
+- Both keep every error (Error and above) and every entry with an
+  exception under `exception`: a Throwable, or the structure that
+  `ExceptionProcessor` puts in its place.
 - ConfiguratorBridge: `registry(['default' => …, 'channels' => [name =>
   ['level', 'handlers' => [['type', 'path', 'formatter', 'level',
-  'max_files', 'host', 'port']], 'processors' => [names]]]])`.
+  'max_files', 'host', 'port']], 'processors' => [names]]]])`. A `level`
+  that is not a PSR-3 name is refused (2901).
 
 ## 10. ARFA 1.3 and Spec V4.3.3
 
@@ -171,10 +184,11 @@ value are deprecated until 6.0.0.
 | src/Enum | 1 |
 | src/Exception | 6 |
 | src/Core/Formatter | 6 |
-| src/Core/Handler | 6 |
+| src/Core/Handler | 8 |
+| src/Core/Redaction | 2 |
 | src/Integration | 4 |
 | src/Core/Processor | 6 |
-| src/Core/Sampler | 3 |
+| src/Core/Sampler | 4 |
 | src/Core/Sink | 5 |
 | src/ValueObject | 5 |
 | tests/Unit | 29, of which 6 are doubles |

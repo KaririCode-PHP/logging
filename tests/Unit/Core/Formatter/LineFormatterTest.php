@@ -9,6 +9,7 @@ use KaririCode\Logging\Core\Formatter\ContextNormalizer;
 use KaririCode\Logging\Core\Formatter\LineFormatter;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\ValueObject\LogEntry;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -47,6 +48,7 @@ final class LineFormatterTest extends TestCase
         );
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aMessageCannotEndTheLineOrForgeTheNext(): void
     {

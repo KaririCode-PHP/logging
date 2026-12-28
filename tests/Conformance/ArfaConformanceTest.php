@@ -429,13 +429,13 @@ final class ArfaConformanceTest extends TestCase
         $composer = self::composer();
 
         self::assertSame(
-            ['arfa' => ['version' => '1.3', 'level' => 1], 'asvs' => ['version' => '5.0', 'level' => 2], 'spec' => '4.8.1', 'error-code-range' => 'LOG 2900–2999'],
+            ['arfa' => ['version' => '1.3', 'level' => 1], 'asvs' => ['version' => '5.0', 'level' => 2], 'spec' => '4.11.0', 'error-code-range' => 'LOG 2900–2999'],
             self::at($composer, 'extra', 'kariricode'),
             'Spec V4.3.3 E-044 and gate G4',
         );
 
         self::assertSame('^2.11', self::at($composer, 'require', 'kariricode/contract'));
-        self::assertSame('^2.0.3', self::at($composer, 'require', 'kariricode/exception'));
+        self::assertSame('^3.0', self::at($composer, 'require', 'kariricode/exception'));
         self::assertSame('^3.0', self::at($composer, 'require', 'psr/log'));
         self::assertSame('3.0.0', self::at($composer, 'provide', 'psr/log-implementation'), 'PSR-3 implementations declare it');
 
@@ -491,7 +491,7 @@ final class ArfaConformanceTest extends TestCase
     public function documentationFollowsTheCanonicalLayout(): void
     {
         $adrs = self::glob('/docs/adr/ADR-*.md');
-        self::assertCount(9, $adrs);
+        self::assertCount(10, $adrs);
 
         foreach ($adrs as $path) {
             $adr = (string) file_get_contents($path);

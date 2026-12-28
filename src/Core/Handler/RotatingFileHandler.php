@@ -20,13 +20,14 @@ use KaririCode\Logging\ValueObject\RotationPolicy;
 /**
  * Writes entries to `<basePath>-<date>.log`, starting a new file when the
  * date of the policy changes, and deletes the oldest files beyond
- * `maxFiles`. Only files this handler would write count: the name must be
- * the base name, "-", a date the policy parses back to the same text and
- * ".log", so files of another base path in the same directory, or names a
- * glob pattern would match by accident, are never deleted (ADR-005).
+ * `maxFiles`. Only names this handler would write count: the base name,
+ * "-", a date the policy parses back to the same text and ".log". Files
+ * with another name are never deleted (ADR-005); one with such a name is,
+ * whoever wrote it, because a file does not say who did (ADR-010).
  *
  * Preconditions: `basePath` is not empty and does not end with "/";
- * ConfigurationException otherwise. The directory is created on the first
+ * ConfigurationException otherwise. Give each handler a directory or a
+ * base name that nothing else uses. The directory is created on the first
  * write.
  *
  * Thread-safety: holds the current file; one instance per process or
@@ -37,9 +38,23 @@ use KaririCode\Logging\ValueObject\RotationPolicy;
  *
  * Example:
  *
- *     $handler = new RotatingFileHandler(basePath: '/var/log/app/app', policy: new RotationPolicy(maxFiles: 14));
+ * ```php
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\Core\Handler\RotatingFileHandler;
+ * use KaririCode\Logging\ValueObject\RotationPolicy;
  *
- * References: ADR-002, ADR-005.
+ * $base = sys_get_temp_dir() . '/shop-' . bin2hex(random_bytes(4));
+ * $clock = static fn (): DateTimeImmutable => new DateTimeImmutable('2026-11-28 10:00:00 UTC');
+ * $handler = new RotatingFileHandler($base, policy: new RotationPolicy(maxFiles: 14, clock: $clock));
+ *
+ * new ChannelLogger('app', [$handler])->info('Order placed');
+ * $handler->close();
+ *
+ * assert($handler->currentPath() === $base . '-2026-11-28.log' && is_file($handler->currentPath()));
+ * unlink($handler->currentPath());
+ * ```
+ *
+ * References: ADR-002, ADR-005, ADR-010.
  *
  * @see https://www.php.net/manual/en/function.scandir.php
  *
@@ -133,7 +148,7 @@ final class RotatingFileHandler implements Handler
         }
     }
 
-    /** The timestamp of a file this handler writes, or null for any other name. */
+    /** The date in a name that this handler would write, or null for any other name. */
     private function dateOf(string $name): ?int
     {
         $prefix = basename($this->basePath) . '-';

@@ -25,11 +25,22 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     final class RequestIdProcessor implements Processor
+ * ```php
+ * use KaririCode\Logging\Contract\Processor;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $requestId = new class implements Processor {
+ *     public function process(LogEntry $entry): LogEntry
  *     {
- *         public function __construct(private readonly string $requestId) {}
- *         public function process(LogEntry $entry): LogEntry { return $entry->withExtra(['request_id' => $this->requestId]); }
+ *         return $entry->withExtra(['request_id' => 'req-7f3a']);
  *     }
+ * };
+ * $entry = new LogEntry(LogLevel::Info, 'Paid', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'), ['order' => 42]);
+ *
+ * assert($requestId->process($entry)->extra === ['request_id' => 'req-7f3a']);
+ * ```
  *
  * References: ADR-001, ADR-002.
  *

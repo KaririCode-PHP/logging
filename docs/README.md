@@ -2,7 +2,7 @@
 
 ## Architecture
 
-```
+```text
 Application ── PSR-3 ──► Logger ─── channel('audit') ──► ChannelRegistry
                            │
                            ▼
@@ -32,6 +32,9 @@ Application ── PSR-3 ──► Logger ─── channel('audit') ──► C
 | [ADR-007](adr/ADR-007-bridges-on-contracts.md) | Bridges on kariricode/contract, configuration without class names |
 | [ADR-008](adr/ADR-008-specification-4.8.1-failures-and-a-log-lane.md) | Specification 4.8.1: one rule per named constructor, typed failure data, a log lane |
 | [ADR-009](adr/ADR-009-redaction-is-not-optional-in-configuration.md) | Redaction is not optional in configuration |
+| [ADR-010](adr/ADR-010-rotation-knows-its-files-by-name.md) | Rotation knows its files by name (amends ADR-005) |
 | [SPEC-001](spec/SPEC-001-logging.md) | Component specification |
+| [QD-V4110-COMPLIANCE](quality/QD-V4110-COMPLIANCE.md) | Gate results of 5.3.0 against Specification 4.11.0 |
 | [QD-V480-COMPLIANCE](quality/QD-V480-COMPLIANCE.md) | Measured gate results of 5.1.0 against Specification 4.8.1 |
+| [QD-V460-COMPLIANCE](quality/QD-V460-COMPLIANCE.md) | Quality record against Specification 4.6 |
 | [QD-V433-COMPLIANCE](quality/QD-V433-COMPLIANCE.md) | Quality record against Spec V4.3.3 |

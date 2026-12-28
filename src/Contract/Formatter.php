@@ -24,7 +24,21 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     $line = (new LogfmtFormatter())->format($entry); // ts=… level=info channel=app msg="Paid" order=42\n
+ * ```php
+ * use KaririCode\Logging\Contract\Formatter;
+ * use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * function render(Formatter $formatter, LogEntry $entry): string
+ * {
+ *     return $formatter->format($entry);
+ * }
+ * $entry = new LogEntry(LogLevel::Info, 'Paid', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'), ['order' => 42]);
+ *
+ * assert(str_ends_with(render(new LogfmtFormatter(), $entry), "msg=Paid order=42\n"));
+ * ```
  *
  * References: ADR-005; CWE-117.
  *

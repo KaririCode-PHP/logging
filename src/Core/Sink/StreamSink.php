@@ -17,7 +17,9 @@ use KaririCode\Logging\Exception\ConfigurationException;
  * directory of a plain file path when `directoryPermissions` is set, and
  * holds an exclusive lock while it writes when `useLocking` is on, so the
  * records of several processes appending to one file do not interleave. A
- * failure to open or write returns false and adds to failures().
+ * failure to open or write returns false and adds to failures(). When a
+ * record is written in part (a full disk), the next one starts with a line
+ * break, so the broken record does not spoil it.
  *
  * Preconditions: `path` is not empty; `mode` is a writing mode: a, w, c
  * or x, with an optional b. ConfigurationException otherwise.
@@ -28,8 +30,18 @@ use KaririCode\Logging\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $sink = new StreamSink('/var/log/app/app.log');
- *     $sink->write("one record\n");
+ * ```php
+ * use KaririCode\Logging\Core\Sink\StreamSink;
+ *
+ * $file = tempnam(sys_get_temp_dir(), 'log');
+ * $sink = new StreamSink($file);
+ *
+ * assert($sink->write("one record\n"));
+ * $sink->close();
+ *
+ * assert(file_get_contents($file) === "one record\n" && $sink->failures() === 0);
+ * unlink($file);
+ * ```
  *
  * References: ADR-002; PHP manual, flock() and fopen() modes.
  *
@@ -45,6 +57,9 @@ final class StreamSink implements Sink
     private mixed $handle = null;
 
     private int $failures = 0;
+
+    /** Whether the last record reached the file in part: the next one must start with a line break. */
+    private bool $broken = false;
 
     public function __construct(
         private readonly string $path,
@@ -73,7 +88,13 @@ final class StreamSink implements Sink
         }
 
         $locked = $this->useLocking && flock($handle, LOCK_EX);
-        $written = StreamWriter::writeAll($handle, $data);
+        $record = $this->broken ? "\n" . $data : $data;
+        $bytes = StreamWriter::write($handle, $record);
+        $written = $bytes === strlen($record);
+
+        if ($bytes > 0) {
+            $this->broken = !$written && $record[$bytes - 1] !== "\n";
+        }
 
         if ($locked) {
             flock($handle, LOCK_UN);

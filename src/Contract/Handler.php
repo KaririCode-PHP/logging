@@ -27,13 +27,23 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     final class CountingHandler implements Handler
- *     {
- *         public int $count = 0;
- *         public function handle(LogEntry $entry): bool { ++$this->count; return true; }
- *         public function isHandling(LogEntry $entry): bool { return true; }
- *         public function close(): void {}
- *     }
+ * ```php
+ * use KaririCode\Logging\Contract\Handler;
+ * use KaririCode\Logging\Core\ChannelLogger;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $handler = new class implements Handler {
+ *     public int $count = 0;
+ *     public function handle(LogEntry $entry): bool { return ++$this->count > 0; }
+ *     public function isHandling(LogEntry $entry): bool { return $entry->level->isError(); }
+ *     public function close(): void {}
+ * };
+ * $logger = new ChannelLogger('payments', [$handler]);
+ * $logger->info('Charged');
+ * $logger->error('Card declined');
+ *
+ * assert($handler->count === 1);   // only the error was wanted
+ * ```
  *
  * References: ADR-001, ADR-002.
  *

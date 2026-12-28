@@ -8,7 +8,6 @@ use Closure;
 use KaririCode\Logging\Contract\Sampler;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\ValueObject\LogEntry;
-use Throwable;
 
 // ── Sampler: AdaptiveSampler ─────────────────────────────────────────
 // Lowers the share of routine entries when the volume rises.
@@ -21,7 +20,8 @@ use Throwable;
  * them below the target, `target / observed` above it, never less than
  * `minimumRate`. Within a window it keeps the first of every N routine
  * entries (N = 1 / rate), so the choice is even and needs no randomness.
- * Errors and above, and entries with an exception, are always kept and
+ * Errors and above, and entries with an exception under `exception`, as a
+ * Throwable or as the structure of ExceptionProcessor, are always kept and
  * counted.
  *
  * Preconditions: `targetPerSecond` and `windowSeconds` are at least 1;
@@ -34,8 +34,23 @@ use Throwable;
  *
  * Example:
  *
- *     $sampler = new AdaptiveSampler(targetPerSecond: 500, windowSeconds: 10, minimumRate: 0.05);
- *     $sampler->currentRate(); // 1.0 until a window exceeds 500 entries per second
+ * ```php
+ * use KaririCode\Logging\Core\Sampler\AdaptiveSampler;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $now = 0.0;
+ * $sampler = new AdaptiveSampler(targetPerSecond: 1, windowSeconds: 10,
+ *     clock: function () use (&$now): float { return $now; });
+ * $entry = LogEntry::now(LogLevel::Info, 'Request served', 'http');
+ * for ($i = 0; $i < 100; ++$i) {
+ *     $sampler->shouldSample($entry);   // 10 a second, ten times the target
+ * }
+ * $now = 10.0;
+ * $sampler->shouldSample($entry);
+ *
+ * assert(abs($sampler->currentRate() - 0.1) < 0.001);
+ * ```
  *
  * References: ADR-001.
  *
@@ -73,7 +88,7 @@ final class AdaptiveSampler implements Sampler
         $this->advance();
         ++$this->windowCount;
 
-        if ($this->rate >= 1.0 || $entry->level->isError() || ($entry->context['exception'] ?? null) instanceof Throwable) {
+        if ($this->rate >= 1.0 || AlwaysKept::includes($entry)) {
             return true;
         }
 

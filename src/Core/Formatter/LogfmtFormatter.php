@@ -14,13 +14,14 @@ use KaririCode\Logging\ValueObject\LogEntry;
 
 /**
  * Writes each entry as logfmt: `ts=… level=info channel=app msg=Paid
- * order=42`. Nested context maps become dotted keys (`user.id=7`), lists
- * become JSON. Keys keep letters, digits, ".", "_" and "-"; other
+ * order=42`. Nested context maps become dotted keys (`user.id=7`); lists,
+ * and maps under a key longer than 1,000 bytes, become JSON. Keys keep letters, digits, ".", "_" and "-"; other
  * characters become "_". A value is written bare only when it is printable
  * ASCII without spaces, quotes, "=" or "\"; otherwise it is quoted, with
  * quotes, backslashes and control characters escaped. A context or extra
  * key never replaces ts, level, channel, msg, the trace fields or an
- * earlier key: it is written as `context.<key>` or `extra.<key>`, so
+ * earlier key: it is written as `context.<key>` or `extra.<key>`, and with
+ * a number after it when that name is taken too (`context.<key>.2`), so
  * `{"level": "emergency"}` in a context cannot forge the level (ADR-005).
  *
  * Preconditions: none.
@@ -31,7 +32,18 @@ use KaririCode\Logging\ValueObject\LogEntry;
  *
  * Example:
  *
- *     (new LogfmtFormatter())->format($entry); // ts=2026-11-28T13:14:15.123+00:00 level=info channel=app msg="User logged in" user.id=7
+ * ```php
+ * use KaririCode\Logging\Core\Formatter\LogfmtFormatter;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ *
+ * $entry = new LogEntry(LogLevel::Info, 'User logged in', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'), ['user' => ['id' => 7]]);
+ *
+ * $line = new LogfmtFormatter()->format($entry);
+ *
+ * assert(str_contains($line, 'level=info channel=app msg="User logged in" user.id=7'));
+ * ```
  *
  * References: logfmt (Brandur Leach, 2013); ADR-005; CWE-117.
  *
@@ -47,6 +59,9 @@ final readonly class LogfmtFormatter implements Formatter
     private const string BARE = '/\A[!#-<>-\[\]-~]+\z/';
 
     private const string KEY_UNSAFE = '/[^A-Za-z0-9_.-]/';
+
+    /** The bytes of a dotted key before a map under it is written as JSON: each pair repeats the key, so a long one would multiply. */
+    private const int LONGEST_PREFIX = 1_000;
 
     public function __construct(
         private ContextNormalizer $normalizer = new ContextNormalizer(),
@@ -94,9 +109,20 @@ final readonly class LogfmtFormatter implements Formatter
     private function merge(array $pairs, array $fields, string $prefix): array
     {
         $normalized = $this->normalizer->normalize($fields);
+        // How far the search for a free name went, by key: from the start each time, many equal keys would cost their square.
+        $tried = [];
 
-        foreach (self::flatten(is_array($normalized) ? $normalized : [], '') as $key => $value) {
-            $pairs[array_key_exists($key, $pairs) ? $prefix . '.' . $key : $key] = $value;
+        foreach (self::flatten(is_array($normalized) ? $normalized : [], '') as [$key, $value]) {
+            $name = $key;
+            $try = $tried[$key] ?? 1;
+
+            while (array_key_exists($name, $pairs)) {
+                $name = $prefix . '.' . $key . ($try === 1 ? '' : '.' . $try);
+                ++$try;
+            }
+
+            $tried[$key] = $try;
+            $pairs[$name] = $value;
         }
 
         return $pairs;
@@ -105,7 +131,7 @@ final readonly class LogfmtFormatter implements Formatter
     /**
      * @param array<array-key, mixed> $fields
      *
-     * @return array<string, string> dotted keys and the text of their values
+     * @return list<array{string, string}> dotted keys and the text of their values; two may have the same key
      */
     private static function flatten(array $fields, string $prefix): array
     {
@@ -115,13 +141,13 @@ final readonly class LogfmtFormatter implements Formatter
         foreach ($fields as $key => $value) {
             $name = $prefix . self::key((string) $key);
 
-            if (is_array($value) && $value !== [] && !array_is_list($value)) {
+            if (is_array($value) && !array_is_list($value) && strlen($name) <= self::LONGEST_PREFIX) {
                 // Appended pair by pair: spreading into $flat would copy it once per nested map (KC-PERF-007).
-                foreach (self::flatten($value, $name . '.') as $nestedName => $text) {
-                    $flat[$nestedName] = $text;
+                foreach (self::flatten($value, $name . '.') as $pair) {
+                    $flat[] = $pair;
                 }
             } else {
-                $flat[$name] = self::text($value);
+                $flat[] = [$name, self::text($value)];
             }
         }
 

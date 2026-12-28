@@ -10,8 +10,8 @@ namespace KaririCode\Logging\Core\Redaction;
 
 /**
  * The one list of names that announce a secret or personal data, for the
- * keys of the context (SanitizationProcessor) and the properties of the
- * objects in it (ContextNormalizer). Names are compared without case and
+ * keys of the context (SanitizationProcessor) and the objects in it, with
+ * the arrays they hold (ContextNormalizer). Names are compared without case and
  * without separators, and one matches when it ends with a sensitive name:
  * "user_password" and "X-Api-Key" do, "token_count" does not. Names too
  * short to match by ending (auth, pin, rg) match whole ones only.
@@ -42,14 +42,23 @@ final readonly class SensitiveNames
     /** Too short to match at the end of a name ("org" ends with "rg"): matched whole. */
     private const array WHOLE = ['auth', 'pin', 'rg'];
 
-    /** @var array<int, string> */
+    /** @var array<array-key, non-empty-list<string>> the endings by their last character, so that a name is compared with few of them */
     private array $endings;
 
     /** @param list<string> $additional compared by their ending too */
     public function __construct(array $additional = [])
     {
-        $names = array_map(self::normalized(...), [...self::ENDINGS, ...$additional]);
-        $this->endings = array_filter($names, static fn(string $name): bool => $name !== '');
+        $endings = [];
+
+        foreach ([...self::ENDINGS, ...$additional] as $name) {
+            $ending = self::normalized($name);
+
+            if ($ending !== '') {
+                $endings[$ending[-1]][] = $ending;
+            }
+        }
+
+        $this->endings = $endings;
     }
 
     public function contains(string $name): bool
@@ -60,7 +69,7 @@ final readonly class SensitiveNames
             return true;
         }
 
-        foreach ($this->endings as $ending) {
+        foreach ($this->endings[substr($normalized, -1)] ?? [] as $ending) {
             if (str_ends_with($normalized, $ending)) {
                 return true;
             }

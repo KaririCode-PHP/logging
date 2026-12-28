@@ -40,11 +40,12 @@ use KaririCode\Exception\ErrorCode;
  *
  * Example:
  *
- *     try {
- *         $logger->log('verbose', 'Starting');
- *     } catch (LoggingException $e) {
- *         $known = $e->errorCode === LogCode::UnknownLevel; // getCode() is 2901
- *     }
+ * ```php
+ * use KaririCode\Logging\Exception\LogCode;
+ *
+ * assert(LogCode::from(2901) === LogCode::UnknownLevel);
+ * assert(LogCode::prefix() === 'LOG');
+ * ```
  *
  * References: ADR-004; Spec V4.3.3 §8.4; kariricode/exception CODE-BLOCKS.md.
  *

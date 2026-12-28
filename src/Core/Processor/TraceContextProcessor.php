@@ -30,8 +30,21 @@ use KaririCode\Logging\ValueObject\TraceContext;
  *
  * Example:
  *
- *     $trace = TraceContext::fromTraceparent($request->getHeaderLine('traceparent'));
- *     $processor = new TraceContextProcessor(traceProvider: static fn (): ?TraceContext => $trace);
+ * ```php
+ * use KaririCode\Logging\Core\Processor\TraceContextProcessor;
+ * use KaririCode\Logging\Enum\LogLevel;
+ * use KaririCode\Logging\ValueObject\LogEntry;
+ * use KaririCode\Logging\ValueObject\TraceContext;
+ *
+ * $entry = new LogEntry(LogLevel::Info, 'Paid', 'app',
+ *     new DateTimeImmutable('2026-11-28T13:14:15.123+00:00'), ['order' => 42]);
+ * $header = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';   // of the request
+ * $processor = new TraceContextProcessor(
+ *     static fn (): ?TraceContext => TraceContext::fromTraceparent($header),
+ * );
+ *
+ * assert($processor->process($entry)->trace?->traceId === '4bf92f3577b34da6a3ce929d0e0e4736');
+ * ```
  *
  * References: W3C Trace Context; ADR-001.
  *

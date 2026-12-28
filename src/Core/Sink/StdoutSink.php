@@ -24,7 +24,14 @@ use KaririCode\Logging\Contract\Sink;
  *
  * Example:
  *
- *     $handler = new StreamHandler(sink: new StdoutSink(useStderr: true), formatter: new JsonFormatter());
+ * ```php
+ * use KaririCode\Logging\Core\Sink\StdoutSink;
+ *
+ * $sink = new StdoutSink(useStderr: true);   // where containers collect logs
+ *
+ * assert($sink->write("service started\n"));
+ * $sink->close();
+ * ```
  *
  * References: The Twelve-Factor App, XI (logs as event streams); ADR-002.
  *
@@ -54,7 +61,7 @@ final class StdoutSink implements Sink
             $this->stream = $stream;
         }
 
-        return StreamWriter::writeAll($this->stream, $data);
+        return StreamWriter::write($this->stream, $data) === strlen($data);
     }
 
     #[\Override]

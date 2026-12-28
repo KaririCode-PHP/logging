@@ -1,16 +1,16 @@
 # Contributing to KaririCode Logging
 
 Part of the KaririCode Framework. Contributions follow **ARFA 1.3 (Level 1)**
-and the **KaririCode Specification V4.3.3**. A pull request is mergeable only
+and the **KaririCode Specification V4.11.0**. A pull request is mergeable only
 when `composer check` passes.
 
 ## Requirements
 
 - PHP 8.4+ with ext-mbstring and Composer 2; `proc_open` and a free local
   port for the tests that run child processes and a socket collector
-- [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`)
-  1.3.1, checked against its published SHA-256; pcov or Xdebug for mutation
-  testing
+- [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`):
+  install once the release that `.github/workflows/ci.yml` pins by version and
+  SHA-256; pcov or Xdebug for mutation testing
 
 ```bash
 git clone https://github.com/KaririCode-PHP/logging.git
@@ -18,7 +18,7 @@ cd logging
 composer install     # the runtime dependencies, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/ (ADR-003)
 composer check       # cs-check, phpstan, psalm, complexity, the three suites, mutation
-composer security    # validate, audit of both locks, secret scan
+composer security    # validate, audit of both locks, secret scan, fail-closed suite
 ```
 
 ## Quality Gates
@@ -32,11 +32,12 @@ composer security    # validate, audit of both locks, secret scan
 | PER Coding Style | `composer cs-check` (`composer cs-fix` to apply) | 0 files to fix |
 | Complexity (§13) | `composer complexity` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4; `tools/complexity-baseline.json` may only shrink |
 | Mutation testing | `composer mutation` | MSI ≥ 80 and covered MSI ≥ 80 |
-| Security | `composer security` | valid manifest and lock, no advisories in either lock, no secrets |
+| Security | `composer security` | valid manifest and lock, no advisories in either lock, no secrets, fail-closed suite OK |
+| Fail-closed suite (§24.2) | `kcode test --group=fail-closed` | OK: each injected fault or hostile input is refused |
 | SBOM | `composer sbom` | CycloneDX 1.5 written to `sbom.cdx.json` |
 
 A surviving mutant is either killed with a test or documented as equivalent
-in the QD-V433 record. Mutation runs execute the tests in the repository
+in the quality record of the version ([docs/quality](docs/quality)). Mutation runs execute the tests in the repository
 root; a mutant that changes a path may leave a file there, so check
 `git status` before committing.
 
@@ -64,7 +65,7 @@ root; a mutant that changes a path may leave a file there, so check
 ### Documentation
 
 - Every type has a docblock with its role, preconditions, thread safety,
-  side effects, an example and references (Spec V4.3.3 §17).
+  side effects, an example and references (Spec V4.11.0 §17).
 - No tautological docs ("Gets the…", "Executes the…", "Represents a…") and
   no `{@inheritDoc}`.
 

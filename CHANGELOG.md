@@ -6,6 +6,72 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [5.3.0] — 2026-12-28
+
+### Security
+
+- A log call never changes the variables of the caller. Before, `SanitizationProcessor`,
+  which every channel built from configuration runs, wrote `***` through PHP references
+  in the context, such as those that `foreach ($user as &$field)` leaves in an array.
+- One context, and the extra fields of one entry, are read and written up to 10,000
+  items, counting every level and the frames and causes of exceptions. A formatter marks
+  a cut with `[max items reached]`; `SanitizationProcessor` replaces nested values past
+  it with its marker, unread. Before, only the depth was limited, and the entry of a
+  large graph could take all memory (CWE-770).
+- `SanitizationProcessor` names an array that holds itself through a PHP reference
+  `[circular array]`. Before, such an array was written again on each path.
+- `LogfmtFormatter` bounds the size of one entry (CWE-770): it writes a map under a key
+  longer than 1,000 bytes as JSON.
+- Redaction by key name now reaches every key inside an object of the context,
+  arrays included, at any depth (CWE-532). Update if your application logs objects.
+- The names you add to `SanitizationProcessor` also apply inside objects. An object
+  that holds one, or that refers back to itself, reaches the handlers as an array of
+  its redacted public data; before, it was still the object.
+
+### Fixed
+
+- `onFailure` receives a `DeliveryException` for every entry that `BufferedHandler`
+  held and could not write, also when `close()` or the destructor writes the batch.
+  Before, a failed batch was reported once, or not at all.
+- `ObservabilityBridge` around a `BufferedHandler` counts each entry that the buffer
+  lost later as failed. Before, a failed batch counted as one.
+- `LogfmtFormatter` keeps every value when two keys become the same (`user id` and
+  `user_id`): the later one is written as `context.<key>`, then `context.<key>.2`.
+  Before, it replaced the earlier one.
+- `StreamSink` starts a new line after a record that a full disk cut. Before, the next
+  record continued the broken line and could not be read.
+- `RateSampler` and `AdaptiveSampler` keep every entry with an exception, also when
+  `ExceptionProcessor` runs in the channel.
+
+### Changed
+
+- **`kariricode/exception` ^3.0 is required.** 2.x is no longer accepted, because its support ends.
+  Exception 3.0 changes no class, family, code or message of the exceptions of this package. Only code that
+  uses `InvalidCodeBlockException`, `InvalidErrorCodeTableException` or `InvalidFailureException` of
+  `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
+  built by a named constructor. See its
+  [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
+  An application that also uses `kariricode/configurator` or `kariricode/observability` needs 7.1 or
+  later of it: both accept Exception 3 from that version on.
+- Redaction compares a field name with fewer endings, so an entry costs less to write
+  than in 5.2.0. The names it matches are the same.
+- `RotatingFileHandler` is documented as it works: it deletes old files by their name,
+  whoever wrote them. Give it a directory or a base name of its own
+  ([ADR-010](docs/adr/ADR-010-rotation-knows-its-files-by-name.md)).
+- The tests of the security paths form the `fail-closed` group; `composer security` runs it.
+- Adopt signed KaririCode DevKit 1.15.0 and its first-party cognitive complexity rule
+  (Specification 4.10.1, §13, E-099), replacing the abandoned dependency without
+  changing the remaining locked tools or existing quality thresholds. The
+  instruction baseline was measured again on PHP 8.4.28.
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
+
+### Documentation
+
+- The README opens with what the library is for, its use cases and its feature
+  families (Specification 4.11.0 §17.2, E-101).
+
 ## [5.2.0] — 2026-12-22
 
 ### Security

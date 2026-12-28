@@ -26,11 +26,18 @@ use KaririCode\Exception\ValidationException;
  *
  * Example:
  *
- *     try {
- *         $trace = new TraceContext(traceId: $traceId, spanId: $spanId);
- *     } catch (InvalidTraceContextException) {
- *         $trace = TraceContext::generate();
- *     }
+ * ```php
+ * use KaririCode\Logging\Exception\InvalidTraceContextException;
+ * use KaririCode\Logging\Exception\LogCode;
+ * use KaririCode\Logging\ValueObject\TraceContext;
+ *
+ * try {
+ *     new TraceContext('not-a-trace-id', '00f067aa0ba902b7');
+ * } catch (InvalidTraceContextException $refused) {
+ *     assert($refused->errorCode === LogCode::InvalidTraceId);
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: W3C Trace Context §3.2.2.3 and §3.2.2.4; ADR-004; Spec
  * V4.3.3 §8.4 (Validation family).

@@ -25,14 +25,22 @@ use Attribute;
  *
  * Example:
  *
- *     final class Customer
- *     {
- *         public function __construct(
- *             public string $name,
- *             #[SensitiveField] public string $taxId,
- *         ) {}
- *     }
- *     $logger->info('Signed up', ['customer' => $customer]); // "taxId": "***"
+ * ```php
+ * use KaririCode\Logging\Attribute\SensitiveField;
+ * use KaririCode\Logging\Core\Formatter\ContextNormalizer;
+ *
+ * final class Customer
+ * {
+ *     public function __construct(
+ *         public string $name,
+ *         #[SensitiveField] public string $taxId,
+ *     ) {}
+ * }
+ *
+ * $written = new ContextNormalizer()->normalize(new Customer('Ana', '123.456.789-09'));
+ *
+ * assert($written['name'] === 'Ana' && $written['taxId'] === '***');
+ * ```
  *
  * References: ADR-006; OWASP ASVS 5.0 V16.2.5; CWE-532.
  *
