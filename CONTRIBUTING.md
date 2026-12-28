@@ -1,7 +1,7 @@
 # Contributing to KaririCode Logging
 
 Part of the KaririCode Framework. Contributions follow **ARFA 1.3 (Level 1)**
-and the **KaririCode Specification V4.3.3**. A pull request is mergeable only
+and the **KaririCode Specification V4.11.0**. A pull request is mergeable only
 when `composer check` passes.
 
 ## Requirements
@@ -37,7 +37,7 @@ composer security    # validate, audit of both locks, secret scan, fail-closed s
 | SBOM | `composer sbom` | CycloneDX 1.5 written to `sbom.cdx.json` |
 
 A surviving mutant is either killed with a test or documented as equivalent
-in the QD-V433 record. Mutation runs execute the tests in the repository
+in the quality record of the version ([docs/quality](docs/quality)). Mutation runs execute the tests in the repository
 root; a mutant that changes a path may leave a file there, so check
 `git status` before committing.
 
@@ -65,7 +65,7 @@ root; a mutant that changes a path may leave a file there, so check
 ### Documentation
 
 - Every type has a docblock with its role, preconditions, thread safety,
-  side effects, an example and references (Spec V4.3.3 §17).
+  side effects, an example and references (Spec V4.11.0 §17).
 - No tautological docs ("Gets the…", "Executes the…", "Represents a…") and
   no `{@inheritDoc}`.
 

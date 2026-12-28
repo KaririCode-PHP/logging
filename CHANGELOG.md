@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [5.2.1] — 2026-12-28
+
 ### Security
 
 - A log call never changes the variables of the caller. Before, `SanitizationProcessor`,
@@ -49,10 +51,13 @@ follows [Semantic Versioning](https://semver.org/).
   whoever wrote them. Give it a directory or a base name of its own
   ([ADR-010](docs/adr/ADR-010-rotation-knows-its-files-by-name.md)).
 - The tests of the security paths form the `fail-closed` group; `composer security` runs it.
-- Adopt signed KaririCode DevKit 1.14.0 and its first-party cognitive complexity rule
+- Adopt signed KaririCode DevKit 1.15.0 and its first-party cognitive complexity rule
   (Specification 4.10.1, §13, E-099), replacing the abandoned dependency without
   changing the remaining locked tools or existing quality thresholds. The
   instruction baseline was measured again on PHP 8.4.28.
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
 
 ### Documentation
 
