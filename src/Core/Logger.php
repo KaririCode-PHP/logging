@@ -22,7 +22,8 @@ use Stringable;
  * channel. A name the registry does not hold returns the default channel,
  * so a component asking for an optional channel keeps logging.
  *
- * Preconditions: none.
+ * Preconditions: withHandler() takes a channel name that ChannelLogger
+ * accepts; ConfigurationException otherwise.
  *
  * Thread-safety: immutable; the channels keep their own state.
  *

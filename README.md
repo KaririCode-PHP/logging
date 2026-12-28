@@ -83,7 +83,8 @@ which reports them to any PSR-3 logger.
   a registry holds channels you built, and a factory builds them on first use.
   A null logger discards everything. [Channels](#channels)
 - **Failures.** A handler, processor or sampler that breaks never throws into the
-  code that logs. A callback receives each failure and its entry.
+  code that logs. A callback receives each failure with its entry; a buffer reports a
+  failed batch once, or not at all on close ([Limits](#limits)).
   [Channels](#channels)
 
 **What a record carries**
@@ -94,8 +95,9 @@ which reports them to any PSR-3 logger.
   one optional. [Processors](#processors)
 - **Exceptions.** Class, message, location, frames and causes as structured data.
   [Processors](#processors)
-- **Redaction.** Secrets and personal data by key name, at any depth, with your own
-  names added; object properties by name or with an attribute. Always on for channels
+- **Redaction.** Secrets and personal data by key name, at any depth of nested arrays,
+  with your own names added; the public properties of objects by the built-in names or
+  with an attribute. Always on for channels
   built from configuration, your choice for channels built in code.
   [Processors](#processors)
 
@@ -104,7 +106,7 @@ which reports them to any PSR-3 logger.
 | Destination | What to know |
 |---|---|
 | File or PHP stream | creates the directory and locks the file while it writes, so several processes can share it |
-| Rotating file | one file per day by default, or per period of your date format; deletes only files it wrote |
+| Rotating file | one file per day by default, or per period of your date format; deletes the oldest files named `<base>-<date>.log`, whoever wrote them |
 | Standard output or error | for containers and process managers |
 | Socket | TCP, UDP or Unix; connects again after a failure |
 
@@ -122,7 +124,8 @@ and at once on an error, a fallback, or a meter. [Handlers and sinks](#handlers-
 **Volume**
 
 - **Sampling.** A fixed share for each level, or a share that adapts to a target per
-  second. Both keep every error and every entry with an exception.
+  second. Both keep every error; an exception in a lower level is kept only while no
+  `ExceptionProcessor` runs in the channel.
   [Sampling](#sampling-and-configuration)
 
 **Integrations**, each optional
@@ -266,8 +269,9 @@ not name `sanitize`, a `SanitizationProcessor` runs last
 A `ChannelLogger` built in code runs the processors it is given.
 
 Objects in a context are written with their public properties, except those
-with a sensitive name, which are written as `***`; mark the others that must
-never be logged:
+with a built-in sensitive name, which are written as `***`. The names you add to
+`SanitizationProcessor` do not apply to objects, and the keys of an array inside an
+object are not checked. Mark every other property that must never be logged:
 
 ```php
 final class Customer
@@ -281,7 +285,7 @@ final class Customer
 | Handler | Behaviour |
 |---|---|
 | `StreamHandler` | formats entries at or above its level and writes them to a sink |
-| `RotatingFileHandler` | `<base>-<date>.log`, a new file per day (`RotationPolicy`), keeps `maxFiles` and deletes only files it wrote |
+| `RotatingFileHandler` | `<base>-<date>.log`, a new file per day (`RotationPolicy`), keeps `maxFiles` of them and deletes the oldest files of that name pattern |
 | `FilterHandler` | passes a band of levels |
 | `BufferedHandler` | writes in batches, at once on an error (with the entries before it), on close and on destruction |
 | `FallbackHandler` | a second destination when the first loses the entry |
@@ -318,8 +322,10 @@ refund"` stays inside one record.
 
 `RateSampler(['debug' => 0.01, 'info' => 0.1])` keeps a share per level;
 `AdaptiveSampler(targetPerSecond: 500)` lowers the share of routine
-entries when a window exceeds the target. Both keep every error and
-every entry with an exception.
+entries when a window exceeds the target. Both keep every error, and
+every entry that still holds a Throwable under `exception`. Samplers run
+after the processors, and `ExceptionProcessor` replaces the Throwable: with
+it in the channel, a warning with an exception is sampled like any other.
 
 Channels can come from configuration, the "logging" namespace that
 `LoggingConfigProvider` declares to kariricode/configurator:
@@ -397,8 +403,8 @@ trace instead of an invented one.
 - Logging never fails the caller: a broken destination loses entries, not requests, and the loss reaches only the failure callback, if one is given ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
 - A processor that throws is skipped, and a sampler that throws keeps the entry; neither is retried ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
 - A channel built in code redacts only when you give it a `SanitizationProcessor`; one built from configuration always does ([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
-- Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
-- Rotation never deletes a file it did not write, so files left by another logger are not pruned ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)). It follows the date, never the size of the file.
+- Redaction works by key name and by attribute: a secret under an unrelated name, inside a message, or in an array that an object holds is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+- Rotation knows its files by name, `<base>-<date>.log` in its own date format. It deletes no file with another name, but files of that name left by another logger are counted and deleted like its own: move them first, or use a new base path ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)). It follows the date, never the size of the file.
 - Every write happens in the call that logs. A collector that does not answer can hold each call for up to the `timeout` of `SocketSink`, and over UDP a write that succeeds does not prove that the record arrived.
 - `BufferedHandler` holds entries in memory: a process that is killed loses them. When a batch fails, the failure callback runs once, with the entry that caused the write, and not at all when `close()` or the destructor writes the batch.
 - Samplers count and choose within one process: with ten workers, `AdaptiveSampler` allows ten times its target.
@@ -492,7 +498,7 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 
 No value can end a record or forge the next one in any format; secrets
 are redacted by key name and by `#[SensitiveField]`; channel names are
-validated; file rotation deletes only the files it wrote; failure
+validated; file rotation deletes only files named like its own; failure
 messages name classes, not the data that failed. See
 [SECURITY.md](SECURITY.md) for the threat model.
 

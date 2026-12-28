@@ -29,7 +29,10 @@ use Throwable;
  * long-running worker should call close() at the end of each job, or the
  * buffer outlives it.
  *
- * Side effects: the target's, when it flushes.
+ * Side effects: the target's, when it flushes. A batch that fails is one
+ * false from handle(), so the channel logger reports it once, with the
+ * entry that caused the flush; what close() or the destructor fails to
+ * write is lost without a report.
  *
  * Example:
  *

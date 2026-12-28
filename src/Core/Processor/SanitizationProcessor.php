@@ -20,10 +20,12 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * "client_secret" and "csrf_token" are redacted, "token_count" is not.
  * Names too short to match by ending (auth, pin, rg) match whole keys
  * only. Objects are left to ContextNormalizer, which redacts the
- * properties with a sensitive name and those marked `#[SensitiveField]`
- * (ADR-006, ADR-009).
+ * properties with a built-in sensitive name and those marked
+ * `#[SensitiveField]` (ADR-006, ADR-009).
  *
- * Preconditions: none; `additionalFields` are compared the same way.
+ * Preconditions: `additionalFields` are compared the same way, but only
+ * with array keys: a property of an object, or a key of an array that an
+ * object holds, needs `#[SensitiveField]` on the property.
  *
  * Thread-safety: immutable.
  *

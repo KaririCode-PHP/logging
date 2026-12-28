@@ -19,7 +19,8 @@ use Throwable;
  * Keeps a fixed share of routine entries, chosen at random: `levelRates`
  * maps PSR-3 level names to a rate from 0.0 (drop all) to 1.0 (keep all),
  * and levels it does not name use `defaultRate`. Errors and above, and
- * entries with an exception in their context, are always kept.
+ * entries with a Throwable under `exception`, are always kept;
+ * ExceptionProcessor replaces that Throwable before the sampler runs.
  *
  * Preconditions: keys of `levelRates` are PSR-3 level names (otherwise
  * InvalidLevelException); every rate is from 0.0 to 1.0 (otherwise

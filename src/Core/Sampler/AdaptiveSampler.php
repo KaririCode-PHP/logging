@@ -21,8 +21,9 @@ use Throwable;
  * them below the target, `target / observed` above it, never less than
  * `minimumRate`. Within a window it keeps the first of every N routine
  * entries (N = 1 / rate), so the choice is even and needs no randomness.
- * Errors and above, and entries with an exception, are always kept and
- * counted.
+ * Errors and above, and entries with a Throwable under `exception`, are
+ * always kept and counted; ExceptionProcessor replaces that Throwable
+ * before the sampler runs.
  *
  * Preconditions: `targetPerSecond` and `windowSeconds` are at least 1;
  * `minimumRate` is above 0.0 and at most 1.0; `clock`, when given,

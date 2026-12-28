@@ -18,8 +18,8 @@ use KaririCode\Logging\Exception\ConfigurationException;
  * to delete: one file per value of `dateFormat` in `timezone` (one per day
  * by default), at most `maxFiles` of them (0 keeps every file). The
  * format must survive a round trip through DateTimeImmutable, so the
- * handler can read the date back from a file name and delete only files it
- * wrote, oldest first.
+ * handler can read the date back from a file name and delete only files
+ * named as it names them, oldest first, whoever wrote them.
  *
  * Preconditions: `maxFiles` is 0 or more; `dateFormat` writes only
  * letters, digits, ".", "_" and "-" and parses back to the same text;

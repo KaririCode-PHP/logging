@@ -13,7 +13,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
 /**
  * Lets a busy channel keep a share of its routine entries: a fixed rate
  * per level, or a rate that follows the volume. The built-in samplers keep
- * every error and every entry with an exception.
+ * every error, and every entry that still holds a Throwable under
+ * `exception` after the processors: ExceptionProcessor replaces it.
  *
  * Preconditions: shouldSample() runs after the processors; it may throw,
  * and the channel logger then keeps the entry (ADR-002).
@@ -21,7 +22,9 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * Thread-safety: implementations may count entries; one instance per
  * process or worker.
  *
- * Side effects: implementation-defined; the built-in samplers have none.
+ * Side effects: implementation-defined; the built-in samplers write
+ * nothing, but AdaptiveSampler counts entries and reads the clock, and
+ * RateSampler draws random numbers.
  *
  * Example:
  *
