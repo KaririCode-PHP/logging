@@ -76,3 +76,16 @@ PSR-3 asks for one exception: a logger must throw
 - OWASP ASVS 5.0 V16.3.
 - KaririCode Specification V4.3.3 §8.4.
 - ADR-001, ADR-004.
+
+## Amendment — 5.3.0 (2026-12-28)
+
+`onFailure` receives a `DeliveryException` for each entry that a
+`BufferedHandler` held and could not write, also when `close()` or the destructor
+writes the batch. 5.2.0 called it once, with the entry that caused the write, or
+not at all, so the callback could not count every lost entry.
+
+One log call can therefore call the callback as many times as the batch has
+entries. The README names that under *Compatibility* as an exception of this
+package to KaririCode Specification 4.11.0 §32.3, to correct a wrong result. It
+does not wait for 6.0, because until then entries were lost without a report. A
+callback that sends a message collects the calls and sends one.

@@ -6,6 +6,16 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Documentation
+
+- The README, under *Compatibility*, ADR-002, ADR-005 and ADR-006 name what 5.3.0 leaves
+  out, hides or reports in another way than 5.2.0 as exceptions to the compatibility
+  promise: contexts of more than 10,000 items, sensitive names inside objects, keys that
+  become the same in logfmt, and the entries that a buffer loses.
+- SPEC-001 calls ARFA level 1 by its name in the standard, Core.
+- SECURITY.md says why each runtime dependency is needed, that both locks are committed,
+  that the release has the SBOM and that each release is a signed tag.
+
 ## [5.3.0] — 2026-12-28
 
 ### Security

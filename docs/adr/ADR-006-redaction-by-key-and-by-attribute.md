@@ -70,3 +70,28 @@ normalizer with every public property.
 - OWASP ASVS 5.0 V16.2.5; CWE-532.
 - KaririCode Specification V4.3.3 §21.
 - ADR-002, ADR-005.
+
+## Amendment — 5.3.0 (2026-12-28)
+
+The redaction covers what 5.2.0 left open:
+
+- The context of one entry, and its extra fields, are each read and written up to
+  10,000 items, counting every level. `ContextNormalizer` counts the frames and
+  the causes of exceptions as well, and then writes `[max items reached]`.
+  `SanitizationProcessor` puts its marker in place of the nested values after
+  them.
+- A sensitive key is redacted also in an array that an object holds, at every
+  level.
+- The names that an application gives to `SanitizationProcessor` apply inside
+  objects. When it gives any, an object that holds a sensitive name, or that
+  refers back to itself, goes on as an array of its public data, with its class
+  under `__class`.
+
+5.2.0 wrote all of this as it was. KaririCode Specification 4.11.0 §32.3 does not
+allow a minor version to narrow what it accepts, and makes no exception for
+security. These are therefore exceptions of this package, and the README names
+them under *Compatibility*. They do not wait for 6.0, because until then one log
+entry could take the memory of a process, and a secret inside an object could be
+written. The limit is fixed: an application logs a part of a larger context. A
+processor that needs the object runs before `SanitizationProcessor`, and a
+handler takes the array as well.

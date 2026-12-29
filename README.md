@@ -466,6 +466,16 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). The 8 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
+5.3.0 makes five exceptions. The first three are for security, and the others correct wrong results:
+
+- The context of an entry, and its extra fields, are each written up to 10,000 items, counting every level and the frames of exceptions. A formatter then writes `[max items reached]`, and `SanitizationProcessor` puts `***` in place of the nested values after them. 5.2.0 wrote them all. The limit is fixed: log the part that you need, or several entries ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+- A value under a sensitive name is written as `***` also in an array that an object of the context holds, at every level. 5.2.0 wrote the value. If that hides something harmless, such as a `page_token`, log it under another name ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+- The names that you give to `SanitizationProcessor` apply inside objects too. When you give any, an object that holds a sensitive name, or that refers back to itself, reaches the next processors and the handlers as an array of its public data, with its class under `__class`. In 5.2.0 it stayed an object. If a processor of yours needs the object, run it before; a handler of yours has to take the array as well ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+- `LogfmtFormatter` keeps every value when two keys become the same, such as `user id` and `user_id`: it writes the later one as `context.user_id`. In 5.2.0 the later one replaced the earlier one. Give each value a key of its own if a collector counts on the last one ([ADR-005](docs/adr/ADR-005-records-that-cannot-be-forged.md)).
+- `onFailure` is called for each entry that a `BufferedHandler` held and could not write, also when `close()` writes the batch. 5.2.0 called it once for a batch, or not at all. If your callback sends a message, let it collect the calls and send one ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
+
+They did not wait for 6.0, because until then one log entry could take the memory of a process, a secret inside an object could be written, and values and entries could be lost without a report.
+
 ## Upgrading
 
 5.0 moves the classes of 4.x to other namespaces and keeps their names.
