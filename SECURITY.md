@@ -105,20 +105,25 @@ suite: `kcode test --group=fail-closed`, which `composer security` runs too.
 
 ## Supply Chain
 
-- Runtime dependencies are `psr/log` and `kariricode/contract`,
-  interfaces only, and `kariricode/exception`, which builds on the
-  contract alone; no HTTP client, no encryption library.
-- `composer.lock` is committed, resolved from Packagist with a clean
-  Composer home, with no path repository.
+- Runtime dependencies are `psr/log` (the interface of every logger) and
+  `kariricode/contract` (the exception families, the configuration
+  provider and the pipeline that the bridges use), interfaces only, and
+  `kariricode/exception` (the bases of the exceptions), which builds on
+  the contract alone; no HTTP client, no encryption library. The PHP
+  extension mbstring cuts long strings between characters.
+- `composer.lock` and `devkit.lock` are committed; `composer.lock` is
+  resolved from Packagist with a clean Composer home, with no path
+  repository.
 - `composer security` validates the manifest and the lock, audits the
   runtime lock and the toolchain lock (`.kcode/composer.lock`) for
-  advisories, and scans the tree for secrets.
-- `composer sbom` writes a CycloneDX 1.5 document; CI keeps it as a build
-  artifact.
+  advisories, scans the tree for secrets and runs the fail-closed tests.
+- `composer sbom` writes a CycloneDX 1.5 document from both locks; CI
+  keeps it as a build artifact, and since 5.3.0 the GitHub release has it
+  as an asset.
 - The toolchain is pinned in `devkit.php`; CI installs kcode with a
   verified checksum, pins every action by its full commit SHA and runs
   the dependency review on pull requests.
-- Release tags are created by the maintainer (Spec V4.11.0 §32).
+- Each release is a signed tag (Specification 4.11.0 §32.2).
 
 ## Hardening checklist for applications
 

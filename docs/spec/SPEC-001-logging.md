@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\Logging 4.0
 
 - **Version:** 4.0.0
-- **Standards:** KaririCode Specification 4.11.0; ARFA 1.3 level 1 (Structural); OWASP ASVS 5.0 level 2; PSR-3
+- **Standards:** KaririCode Specification 4.11.0; ARFA 1.3 level 1 (Core); OWASP ASVS 5.0 level 2; PSR-3
 - **Error code block:** LOG 2900–2999 (ADR-004)
 
 ## 1. Purpose

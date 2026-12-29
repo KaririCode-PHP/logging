@@ -90,3 +90,17 @@ that do not sort by name.
 - logfmt: https://brandur.org/logfmt
 - OWASP ASVS 5.0 V16.4; KaririCode Specification V4.3.3 §24.
 - ADR-001.
+
+## Amendment — 5.3.0 (2026-12-28)
+
+A context or extra key never replaces an earlier one, also when the two become
+the same only after `LogfmtFormatter` has cleaned or joined them, such as
+`user id` and `user_id`. The later one is written as `context.<key>`, and one
+more as `context.<key>.2`. In 5.2.0 it replaced the earlier one, against the
+decision above.
+
+The key therefore holds the first value, where it held the last one, and a
+collector can count on that. It is an exception of this package to the promise of
+KaririCode Specification 4.11.0 §32.3, to correct a wrong result, and the README
+names it under *Compatibility*. It does not wait for 6.0, because until then a
+value was lost without a report. An application gives each value a key of its own.
