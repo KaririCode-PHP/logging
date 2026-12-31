@@ -1,10 +1,11 @@
 # QD-V4120-COMPLIANCE: kariricode/logging
 
 Quality record of version 5.4.0 against KaririCode Specification 4.12.0 (§29.4).
-The gates ran on 2026-12-31 on revision [`907b81a71`](https://github.com/KaririCode-PHP/logging/commit/907b81a718f4a56ea141606237135569b732ff02),
+The gates ran on 2026-12-31 on revision [`bf049621b`](https://github.com/KaririCode-PHP/logging/commit/bf049621baef6d40193fa51705af99ff9b314f53),
 with PHP 8.4.29, the official KaririCode DevKit 1.15.0 (`kcode.phar`, SHA-256
 `27d68088e0d467b7c1f2a3349dab10608198415d88ef086192c7b56169a1bc9a`) and the tools locked in `devkit.lock`.
-The commit after it adds these results and changes nothing else.
+The commit after it adds these results and corrects six sentences of the README, the changelog and
+ADR-011. It changes nothing else.
 
 - **Status: PASS** (G1, G4 and G5)
 
@@ -18,16 +19,16 @@ result cannot be in this file: the GitHub release publishes the receipt and the 
 | Check | Command | Budget | Measured | Result |
 |---|---|---|---|---|
 | Static analysis | `composer phpstan` | level max, no error, no baseline | no error | pass |
-| Code style | `composer cs-check` | no file to fix (`@PER-CS3x0`) | 0 of 105 files | pass |
-| Complexity | `composer complexity` | budgets of §13, cognitive complexity included | 280 methods within the budgets, 0 accepted | pass |
-| Algorithmic cost | `composer perf-audit` | no finding outside the baseline (§13.3) | 62 files, 0 findings, 0 accepted | pass |
-| Instruction counts | `composer perf-cachegrind` | each lane within 1% of its baseline (§13.4) | logging-log: 106,358,311 opcache (-6.17%), 88,648,064 jit (-3.12%) instructions per steady pass, with PHP 8.4.28 | pass |
-| Unit tests | `composer test` | every suite passes; no failure, warning, deprecation or risky test | 548 tests, 5,867 assertions | pass |
-| Coverage | `kcode test --coverage` | §19.5: 90% of the domain, 80% overall | lines: 98.81% (998 of 1,010), domain 98.28% (684 of 696); branches: 95.43% (1,064 of 1,115), domain 94.72% (861 of 909) (a lower bound: 10 cases that Xdebug follows too slowly left out of the branch count) | pass |
-| Mutation | `composer mutation` | MSI and covered-code MSI at least 80% (§19.4) | covered-code MSI 96%, 1,502 mutants, 51 not detected | pass |
-| Conformance | `composer test-conformance` | the rules of §29.2 pass | 38 tests, 3,983 assertions, part of the suite above | pass |
+| Code style | `composer cs-check` | no file to fix (`@PER-CS3x0`) | 0 of 108 files | pass |
+| Complexity | `composer complexity` | budgets of §13, cognitive complexity included | 284 methods within the budgets, 0 accepted | pass |
+| Algorithmic cost | `composer perf-audit` | no finding outside the baseline (§13.3) | 63 files, 0 findings, 0 accepted | pass |
+| Instruction counts | `composer perf-cachegrind` | each lane within 1% of its baseline (§13.4) | logging-log: 106,370,625 opcache (-6.16%), 88,672,107 jit (-3.09%) instructions per steady pass, with PHP 8.4.28 | pass |
+| Unit tests | `composer test` | every suite passes; no failure, warning, deprecation or risky test | 573 tests, 8,051 assertions | pass |
+| Coverage | `kcode test --coverage` | §19.5: 90% of the domain, 80% overall | lines: 98.84% (1,023 of 1,035), domain 98.34% (709 of 721); branches: 95.80% (1,118 of 1,167), domain 95.21% (915 of 961) (a lower bound: 21 cases that Xdebug follows too slowly left out of the branch count) | pass |
+| Mutation | `composer mutation` | MSI and covered-code MSI at least 80% (§19.4) | covered-code MSI 96%, 1,553 mutants, 51 not detected | pass |
+| Conformance | `composer test-conformance` | the rules of §29.2 pass | 38 tests, 4,033 assertions, part of the suite above | pass |
 | Type coverage | `composer psalm` | error level 1, no error, no baseline | no error | pass |
-| Security | `composer security` | no advisory, no secret, the fail-closed suite passes (§24) | no advisory in the project and toolchain locks, 0 secrets, 187 fail-closed tests | pass |
+| Security | `composer security` | no advisory, no secret, the fail-closed suite passes (§24) | no advisory in the project and toolchain locks, 0 secrets, 196 fail-closed tests | pass |
 | Specification | `kcode spec:check` | nothing failed | 7 checks passed, 1 warning: DevKit 1.15.0 checks against 4.11.0, and neither 4.11.1 nor 4.12.0 changed a check | pass |
 | Examples (§17.3) | `kcode docs:examples:run` | every example that is not illustrative runs | 54 run, 3 illustrative | pass |
 
@@ -38,24 +39,36 @@ makes ([ADR-011](../adr/ADR-011-a-buffer-holds-data-not-objects.md)).
 
 ## Reproduction
 
-[CI run 52984477221](https://github.com/KaririCode-PHP/logging/actions/runs/52984477221) ran every check above except coverage and the instruction counts,
-which CI does not repeat. Its second job ran the same 548 tests with PHP 8.5.14 and the lowest dependencies, and all pass.
+[CI run 53007706538](https://github.com/KaririCode-PHP/logging/actions/runs/53007706538) ran every check above except coverage and the instruction counts,
+which CI does not repeat. Its second job ran the same 573 tests with PHP 8.5.14 and the lowest dependencies, and all pass.
 
 Coverage ran on the same files with PHP 8.4.29: `kcode test --coverage` with PCOV 1.0.12 for lines, and PHPUnit
-with `--path-coverage` and Xdebug 3.5.3, OPcache off, for branches. Xdebug ran 538 of the 548 tests in six
-processes, because a single one takes more than 50 minutes, and php-code-coverage merged the six results. Two methods
-that the processes compiled in different ways count their branches twice, which lowers the percentage.
+with `--path-coverage` and Xdebug 3.5.3, OPcache off, for branches. Xdebug ran 552 of the 573 tests in seven
+processes, because a single one takes more than 50 minutes, and php-code-coverage merged the seven results. Methods
+that two processes compiled in different ways count their branches twice, which lowers the percentage.
 
 The instruction counts of both versions ran with Valgrind 3.22.0 and PHP 8.4.28, built from the tag `php-8.4.28`
 of php-src with GCC 13.3.0.
 
 ## Not automated
 
-No reviewer has decided these gates for 5.4.0, so they are open. The decisions in the
-[record of 5.3.0](QD-V4110-COMPLIANCE.md) do not cover what changed since.
+An independent reviewer decided these gates on 2026-12-31, on revision
+`bf049621baef6d40193fa51705af99ff9b314f53`, for every change since 5.3.0. The reviewer is an AI agent (Claude)
+that wrote none of the code. It refused G2 and G3 on two earlier revisions of this version, `6fbe81c` and
+`7224112`, and some sentences of the documents are in its words.
 
-| Gate | Decision | What changed since 5.3.0 |
+| Gate | Decision | What it rests on |
 |---|---|---|
-| G2, the content: C1–C5 of §17.1, the README rules of §17.2, and whether each document serves its kind (§17.6) | Open | ADR-011 is new. The README changed under *Handlers and sinks*, *Limits*, *Conformance* and *Compatibility*, SPEC-001 in five sections, and ADR-001, 002, 005, 006 and 007 by one amendment each. The docblocks of nine files under `src/` are new or changed. |
-| G3: a manual review for P0 issues | Open | `EntryCopier` is new, and `BufferedHandler` holds its copies. `ContextReader` is new too: it has the reading of `ContextNormalizer`, which `EntryCopier` now shares, and it writes an array with a class under `__class` like that object. `LogEntry::interpolatedMessage()` writes `NAN` without a cast. |
-| G4: the declared levels have evidence | Open | SECURITY.md changed in the threat model, in the row V16.2.5 of the ASVS map and in the supply chain. SPEC-001 now gives the principles of ARFA the numbers of ARFA 1.3. |
+| G2, the content: C1–C5 of §17.1, the README rules of §17.2, and whether each document serves its kind (§17.6) | Accepted with the reviewer's text | The review read every change since 5.3.0, the whole README, the 5.4.0 changelog section, SECURITY.md, SPEC-001, ADR-011 and the docblocks of the twelve changed files under `src/`, and compared their statements with runs of 5.2.0, 5.3.0 and 5.4.0. The 54 examples run, and the numbers in the documents are true. It had corrected how long a flush can wait for a collector that does not answer, which losses a wrapping handler hides, what `onFailure` gets, what a buffer counts, and how a long text of an object is counted and cut. |
+| G3: a manual review for P0 issues | Accepted, no P0 | 5.3.0 wrote a secret that was added after the log call in 3,789 of 5,400 generated records, and 5.4.0 wrote none. 31,500 held records in three formats equal those of a handler that writes at once, except for the markers and placeholders that ADR-011 names. 116,449 entries through random wrappers and failures were each written or reported exactly once. By Reflection, the public API is the one of 5.3.0. The requests that ended a process with 128 MB on the two earlier revisions are answered with at most 16 MB and every record written. |
+| G4: the declared levels have evidence | Accepted | ARFA 1.3 level 1 and ASVS 5.0 level 2 agree in composer.json, README, SPEC-001, SECURITY.md and CONTRIBUTING.md. The 34 test methods and 5 test classes that SECURITY.md names exist and pass on PHP 8.4.29 and 8.5.14, and the review read the 34 methods. The evidence that is new in 5.4.0 fails when the behaviour is taken out. |
+
+The decision covers the commit after that revision as well: it corrects six sentences in the reviewer's own words
+and adds this record, and changes nothing else.
+
+Three points stay open. One entry with about 2,240 references to a text of 8 MB ends a process with 128 MB, where a
+handler that writes at once reaches about 2,860: the copy is one more form of what the formatter builds anyway. An
+exception counts at each place that refers to it, so a context with thousands of references to one exception with
+hundreds of frames holds the log call for seconds. A buffer does not count the arrays and objects that an exception
+holds. The reviewer read the mutation result and the audit of the locks in the CI run, and did not measure the
+branches or run anything on Windows.

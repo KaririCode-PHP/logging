@@ -34,8 +34,9 @@ follows [Semantic Versioning](https://semver.org/).
   The README names it under *Compatibility*.
 - `BufferedHandler` also writes once its entries take about 8 MB together. Each one takes
   memory of its own now, so fifty large ones could end the process and be lost (CWE-770).
-  The texts that the objects of one context give stay whole up to 8 MB; one that does not
-  fit is cut at 10,000 characters, as a formatter does by default.
+  A long text that an object gives counts as items of the context too, one for each 800
+  bytes, so such texts take 8 MB at most. Where they do not fit, they are cut at 10,000
+  characters, as a formatter does by default.
 - An entry that a buffer would hold, with an object that cannot be read, is reported to
   `onFailure` in the log call, with the cause, instead of when the buffer writes. One that
   makes the buffer write is reported as not written, without the cause, as in 5.3.0.

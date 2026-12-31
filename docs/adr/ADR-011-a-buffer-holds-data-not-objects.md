@@ -150,9 +150,10 @@ bytes. The number is fixed, like the 10,000 items of a context. An entry with th
 scalars counts about 800 bytes, so ordinary entries still fill a buffer first.
 
 One entry has a limit too. An object can build its text again at each place that refers to
-it, and a list with 16 references to a request of 8 MB ended a process in the copy. The
-texts that the objects of a context give therefore stay whole up to 8 MB together, and one
-that does not fit is cut at 10,000 characters, the default of the formatters. An exception
+it, and a list with 16 references to a request of 8 MB ended a process in the copy. Each
+800 bytes of such a text therefore count as one of the 10,000 items of the context, so all
+of them take 8 MB at most. One that does not fit is cut at 10,000 characters, the default of
+the formatters, and so is each of them in a context that is read at nine levels. An exception
 is not copied. It counts with its message, its causes, their frames and the texts among the
 arguments, but not with the arrays and objects that it holds, which may have no end.
 
@@ -166,13 +167,15 @@ A held entry has these effects too:
 
 - `onFailure` gets the same data as a handler, for an entry that the buffer held and lost.
 - A placeholder that names a closure or a resource is filled with its text. A handler
-  that writes at once leaves the placeholder.
-- A context of more than 10,000 items is read twice, so an object that gives its text only
-  once, such as the body of a request that cannot be rewound, is written empty.
+  that writes at once leaves the placeholder. One that names an object whose text was cut
+  gets the cut text, where a handler that writes at once fills in all of it.
+- A context that has more than 10,000 items together with its long texts is read twice, so
+  an object that gives its text only once, such as the body of a request that cannot be
+  rewound, is written empty. One of 5 MB beside 4,000 rows is enough.
 - An exception stays the object it is, so a message that its class changes before the
   write is written as changed.
 - A formatter that is set to write more than 10,000 characters gets no more than these of a
-  text that did not fit in the 8 MB.
+  text that was cut.
 - In the log call, the copy of a context of three scalars takes 1.4 µs and its size
   0.4 µs, next to the 3.5 µs of its JSON record (PHP 8.4.29 with OPcache, median of 41
   rounds of 2,000 on one machine).
