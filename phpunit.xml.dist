@@ -29,6 +29,10 @@
             <directory>tests/Conformance</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <!-- LargeBodyTest makes bodies of 300,000 items, and the 128 MB of PHP without a php.ini are too few for them. -->
+        <ini name="memory_limit" value="512M"/>
+    </php>
     <source>
         <include>
             <directory>src</directory>
