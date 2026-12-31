@@ -4,8 +4,8 @@ Quality record of version 5.4.0 against KaririCode Specification 4.12.0 (§29.4)
 The gates ran on 2026-12-31 on revision [`f4d4705df`](https://github.com/KaririCode-PHP/logging/commit/f4d4705df6bce157e088fd558c98b9b10766be02),
 with PHP 8.4.29, the official KaririCode DevKit 1.15.0 (`kcode.phar`, SHA-256
 `27d68088e0d467b7c1f2a3349dab10608198415d88ef086192c7b56169a1bc9a`) and the tools locked in `devkit.lock`.
-The commits after it put two sentences of ADR-011 into the reviewer's words and add these results. They change
-nothing else.
+The commits after it put two sentences of ADR-011 into the reviewer's words, add these results, and keep the evidence of
+a branch count on an earlier revision. They change nothing else.
 
 - **Status: PASS** (G1, G4 and G5)
 
@@ -50,6 +50,16 @@ Coverage ran on the same files with PHP 8.4.29: `kcode test --coverage` with PCO
 with `--path-coverage` and Xdebug 3.5.3, OPcache off, for branches. Xdebug ran 583 of the 615 tests in eleven
 processes, because a single one takes more than 50 minutes, and php-code-coverage merged the results. Methods
 that two processes compiled in different ways count their branches twice, which lowers the percentage.
+
+On revision `db881a889`, the last one before the limits on what a client sends, all 573 tests were also counted in the
+way of [ADR-051 of DevKit](https://github.com/KaririCode-PHP/devkit/blob/main/docs/adr/ADR-051-branches-counted-in-parts.md),
+which compiles a file alike in every process. That gave 96.18% of the branches (1,109 of 1,153), 95.65% of the domain
+(902 of 943) and at least 91.35% in each directory of `src/`, where the method above had given 95.80%. The revision of
+this record was not counted in that way. [`branch-coverage-db881a889.tar.xz`](evidence/branch-coverage-db881a889.tar.xz)
+holds the result of each test file, `report.json` and the script. Its SHA-256 is
+`a92f103b497b8787c6cdbe0d4c2dcb17de9a290866545cd64885ae78ee290a77`. That count ran with PHP 8.4.27 and Xdebug 3.4.5,
+built with a table of 262,144 slots instead of 2,048 (`visited_branches` in `code_coverage.c`), which changes the time and
+not the branches.
 
 The instruction counts of both versions ran with Valgrind 3.22.0 and PHP 8.4.28, built from the tag `php-8.4.28`
 of php-src with GCC 13.3.0.
