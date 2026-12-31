@@ -1,7 +1,7 @@
 # Contributing to KaririCode Logging
 
 Part of the KaririCode Framework. Contributions follow **ARFA 1.3 (Level 1)**
-and the **KaririCode Specification V4.11.0**. A pull request is mergeable only
+and the **KaririCode Specification V4.12.0**. A pull request is mergeable only
 when `composer check` passes.
 
 ## Requirements
@@ -65,7 +65,7 @@ root; a mutant that changes a path may leave a file there, so check
 ### Documentation
 
 - Every type has a docblock with its role, preconditions, thread safety,
-  side effects, an example and references (Spec V4.11.0 §17).
+  side effects, an example and references (Spec V4.12.0 §17).
 - No tautological docs ("Gets the…", "Executes the…", "Represents a…") and
   no `{@inheritDoc}`.
 

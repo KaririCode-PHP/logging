@@ -2,7 +2,7 @@
 
 Part of the KaririCode Framework. Security baseline: OWASP ASVS 5.0, target
 level 2 (`extra.kariricode.asvs` in `composer.json`), KaririCode
-Specification V4.11.0 §20–§24 and §32.
+Specification V4.12.0 §20–§24 and §32.
 
 ## Policy boundaries
 
@@ -123,7 +123,7 @@ suite: `kcode test --group=fail-closed`, which `composer security` runs too.
 - The toolchain is pinned in `devkit.php`; CI installs kcode with a
   verified checksum, pins every action by its full commit SHA and runs
   the dependency review on pull requests.
-- Each release is a signed tag (Specification 4.11.0 §32.2).
+- Each release is a signed tag (Specification 4.12.0 §32.2).
 
 ## Hardening checklist for applications
 
