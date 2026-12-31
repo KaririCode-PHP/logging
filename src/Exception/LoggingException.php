@@ -46,8 +46,8 @@ use KaririCode\Exception\ErrorCode;
  * assert(isset($refused));
  * ```
  *
- * References: ADR-002, ADR-004; Spec V4.3.3 §8.4. ARFA 1.3 P5: one catch
- * point, coded failures.
+ * References: ADR-002, ADR-004; Specification 4.12.0 §8.4 (one catch point,
+ * coded failures).
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/README.md
  *

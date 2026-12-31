@@ -1,6 +1,6 @@
-# SPEC-001: KaririCode\Logging 4.0
+# SPEC-001: KaririCode\Logging 5.x
 
-- **Version:** 4.0.0
+- **Version:** 5.4.0
 - **Standards:** KaririCode Specification 4.12.0; ARFA 1.3 level 1 (Core); OWASP ASVS 5.0 level 2; PSR-3
 - **Error code block:** LOG 2900–2999 (ADR-004)
 
@@ -19,7 +19,7 @@ src/
 ├── Contract/      7 interfaces: Formatter, Handler, Processor, Sampler, Sink, ChannelRegistry, LoggerFactory
 ├── Core/          ChannelLogger, Logger, ChannelRegistry, LoggerFactory, NullLogger
 │   ├── Formatter/ JsonFormatter, LineFormatter, LogfmtFormatter, ContextNormalizer; ContextReader, Escaper and StackFrame (internal)
-│   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler; DeferredHandler, Delivery and EntryCopier (internal)
+│   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler; DeferredHandler, Delivery, EntryCopier and EntrySize (internal)
 │   ├── Processor/ TraceContext, Timestamp, Host, Memory, Exception, Sanitization
 │   ├── Redaction/ SensitiveNames, ContextRedactor (internal)
 │   ├── Sampler/   AlwaysSampler, RateSampler, AdaptiveSampler; AlwaysKept (internal)
@@ -34,13 +34,13 @@ src/
 
 | Contract | Method | Implementations |
 |---|---|---|
-| Core\Handler | `handle(LogEntry): bool`, `isHandling(LogEntry): bool`, `close()` | the six handlers, ObservabilityBridge |
-| Core\Formatter | `format(LogEntry): string`, `formatBatch(list<LogEntry>): string` | Json, Line, Logfmt |
-| Core\Processor | `process(LogEntry): LogEntry` | the six processors, ProcessorPipelineBridge |
-| Core\Sampler | `shouldSample(LogEntry): bool` | Always, Rate, Adaptive |
-| Core\Sink | `write(string): bool`, `flush()`, `close()` | Stream, Socket, Stdout, Null |
-| ChannelRegistry | `register()`, `get()`, `has()`, `channels()` | ChannelRegistry |
-| LoggerFactory | `create(string): LoggerInterface` | LoggerFactory |
+| Contract\Handler | `handle(LogEntry): bool`, `isHandling(LogEntry): bool`, `close()` | the six handlers, ObservabilityBridge |
+| Contract\Formatter | `format(LogEntry): string`, `formatBatch(list<LogEntry>): string` | Json, Line, Logfmt |
+| Contract\Processor | `process(LogEntry): LogEntry` | the six processors, ProcessorPipelineBridge |
+| Contract\Sampler | `shouldSample(LogEntry): bool` | Always, Rate, Adaptive |
+| Contract\Sink | `write(string): bool`, `flush()`, `close()` | Stream, Socket, Stdout, Null |
+| Contract\ChannelRegistry | `register()`, `get()`, `has()`, `channels()` | ChannelRegistry |
+| Contract\LoggerFactory | `create(string): LoggerInterface` | LoggerFactory |
 
 ## 4. The Log Call
 
@@ -106,7 +106,7 @@ marker; an array found below itself through a reference is named.
 | StreamHandler | formats entries at or above its level and writes them to its sink |
 | RotatingFileHandler | `<base>-<date>.log`; on a new date closes the old file and deletes the oldest files of that name pattern beyond `maxFiles`, counting the current one (ADR-010) |
 | FilterHandler | a band `[minimumLevel, maximumLevel]`; an empty band is rejected (2990) |
-| BufferedHandler | flushes at `bufferSize`, on an entry at `flushLevel` or above, on `close()` and on destruction; `flush()` writes all and reports loss; each entry it could not write reaches `onFailure`; the target gets the data of the log call: values for PHP references, text or redacted public properties for objects, exceptions, enums and dates as they are (ADR-011) |
+| BufferedHandler | flushes at `bufferSize`, once its entries take about 8 MB, on an entry at `flushLevel` or above, on `close()` and on destruction; `flush()` writes all and reports loss; each entry it could not write reaches `onFailure`; the target gets the data of the log call: values for PHP references, text or redacted public properties for objects, exceptions, enums and dates as they are (ADR-011) |
 | FallbackHandler | the fallback writes what the primary does not want, does not write or throws on; not what a `BufferedHandler` as primary loses later |
 | StreamSink | lazy open, directory creation for plain paths, exclusive lock per write, writing modes a, w, c, x (with b) |
 | SocketSink | lazy connect with timeout, optional persistence, reconnect after a failed write |
@@ -172,7 +172,8 @@ value are deprecated until 6.0.0.
 |---|---|
 | P1 immutable state | entries, trace contexts, configs, policies and metrics are final readonly |
 | P2 composition | processors, samplers, handlers and sinks compose; bridges wrap contracts |
-| P5 continuous observability | Structured entries, trace context, failure callback and ObservabilityBridge |
+| P4 protocol independence | formatters return text and sinks carry it; no type of `src/` depends on HTTP or a framework |
+| P5 continuous observability | structured entries, trace context, failure callback and ObservabilityBridge |
 | Specification §8.4 coded failures | LogCode and exception families |
 | E-003 pure enums | LogLevel is pure; LogCode is backed because `getCode()` reads it |
 | §13, §17, §29, §30, §32 | checked by the conformance suite and the gates (ADR-003) |
@@ -187,13 +188,13 @@ value are deprecated until 6.0.0.
 | src/Enum | 1 |
 | src/Exception | 6 |
 | src/Core/Formatter | 7 |
-| src/Core/Handler | 9 |
+| src/Core/Handler | 10 |
 | src/Core/Redaction | 2 |
 | src/Integration | 4 |
 | src/Core/Processor | 6 |
 | src/Core/Sampler | 4 |
 | src/Core/Sink | 5 |
 | src/ValueObject | 5 |
-| tests/Unit | 34, of which 8 are doubles |
-| tests/Integration | 2 |
-| tests/Conformance | 2 |
+| tests/Unit | 35, of which 8 are doubles |
+| tests/Integration | 3 |
+| tests/Conformance | 6 |

@@ -57,7 +57,7 @@ final class EntryCopierTest extends TestCase
         );
     }
 
-    /** What is written of them never changes, and a handler of the application may look for them (PSR-3 §1.3). */
+    /** An enum never changes, a date is a copy, and a handler of the application may look for the exception (PSR-3 §1.3). */
     #[Test]
     public function exceptionsEnumsAndDatesStayWhatTheyAre(): void
     {

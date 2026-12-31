@@ -41,8 +41,8 @@ use KaririCode\Exception\ErrorCode;
  * assert(isset($refused));
  * ```
  *
- * References: ADR-004; Spec V4.3.3 §8.4 (Configuration family). ARFA 1.3
- * P5: coded failures.
+ * References: ADR-004; Specification 4.12.0 §8.4 (Configuration family,
+ * coded failures).
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/README.md
  *

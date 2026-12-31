@@ -19,15 +19,17 @@ use Throwable;
 
 /**
  * Holds the entries its target wants and writes them together: when the
- * buffer reaches `bufferSize`, when an entry at `flushLevel` or above
- * arrives (so the context of an error is written with it), on close() and
- * when the handler is destroyed. flush() writes every held entry even if
- * some fail, and reports whether all were written.
+ * buffer reaches `bufferSize`, or its entries about 8 MB, when an entry at
+ * `flushLevel` or above arrives (so the context of an error is written with
+ * it), on close() and when the handler is destroyed. flush() writes every
+ * held entry even if some fail, and reports whether all were written.
  *
  * The target gets the data of the log call, whatever the application
  * changes before the write: the values of PHP references and, for an
  * object, its text or its redacted public properties, with its class under
- * `__class`. Exceptions, enums and dates stay what they are (ADR-011).
+ * `__class`. Exceptions, enums and dates stay what they are, so a message
+ * that the class of an exception changes later is written as changed
+ * (ADR-011).
  *
  * Preconditions: `bufferSize` is at least 1; ConfigurationException
  * otherwise. An entry with an object that cannot be read, because a
@@ -43,8 +45,9 @@ use Throwable;
  * its property hooks. The `onFailure` of the channel logger hears of each
  * entry the target did not write, whether a later entry, close() or the
  * destructor flushed it. A handler of your own around this one hides that:
- * the logger then hears of a failed batch once, with the entry that caused
- * the flush.
+ * of a batch that a log call flushed, the logger then hears once, with the
+ * entry that caused it, and of one that close() or the destructor flushed,
+ * not at all.
  *
  * Example:
  *
@@ -74,8 +77,14 @@ use Throwable;
  */
 final class BufferedHandler implements DeferredHandler, Countable
 {
+    /** Of all entries together: a copy takes memory that the objects did not, and PHP allows 128 MB by default (CWE-770). */
+    private const int MAX_BYTES = 8_000_000;
+
     /** @var list<array{LogEntry, (Closure(DeliveryException, LogEntry): void)|null}> each entry with the report of its loss */
     private array $buffer = [];
+
+    /** What the entries in the buffer take, about. */
+    private int $bytes = 0;
 
     private readonly EntryCopier $copier;
 
@@ -116,9 +125,12 @@ final class BufferedHandler implements DeferredHandler, Countable
         }
 
         if (!$entry->level->isAtLeast($this->flushLevel) && count($this->buffer) + 1 < $this->bufferSize) {
-            $this->buffer[] = [$this->copier->copyOf($entry), $onLoss];
+            $copy = $this->copier->copyOf($entry);
+            $this->buffer[] = [$copy, $onLoss];
+            $this->bytes += EntrySize::of($copy);
 
-            return true;
+            // With a report, drain() told of each loss, the one of this entry included.
+            return $this->bytes < self::MAX_BYTES || $this->drain($onLoss) || $onLoss !== null;
         }
 
         $drained = $this->drain($onLoss);
@@ -169,6 +181,7 @@ final class BufferedHandler implements DeferredHandler, Countable
     {
         $held = $this->buffer;
         $this->buffer = [];
+        $this->bytes = 0;
         $written = true;
 
         foreach ($held as [$entry, $own]) {

@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Tests\Unit\Core\Sink;
 
+use KaririCode\Logging\Core\Sink\SocketSink;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\LogCode;
-use KaririCode\Logging\Core\Sink\SocketSink;
+use KaririCode\Logging\Tests\Unit\Double\Temporary;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -57,6 +58,43 @@ final class SocketSinkTest extends TestCase
         self::assertTrue($sink->write("x\n"));
         self::assertSame("x\n", $this->receive(2));
         $sink->close();
+    }
+
+    #[Test]
+    public function writesRecordsOverUdp(): void
+    {
+        $collector = stream_socket_server('udp://127.0.0.1:0', $errorCode, $errorMessage, STREAM_SERVER_BIND);
+        self::assertIsResource($collector, (string) $errorMessage);
+        stream_set_timeout($collector, 2);
+        $port = (int) substr((string) strrchr((string) stream_socket_get_name($collector, false), ':'), 1);
+        $sink = new SocketSink(host: 'udp://127.0.0.1', port: $port, timeout: 1.0, persistent: false);
+
+        self::assertTrue($sink->write("one\n"));
+        self::assertTrue($sink->write("two\n"));
+
+        // One datagram for each record.
+        self::assertSame(["one\n", "two\n"], [fread($collector, 100), fread($collector, 100)]);
+        $sink->close();
+        fclose($collector);
+    }
+
+    #[Test]
+    public function writesRecordsToAUnixSocket(): void
+    {
+        $directory = Temporary::directory();
+        $collector = stream_socket_server('unix://' . $directory . '/log.sock', $errorCode, $errorMessage);
+        self::assertIsResource($collector, (string) $errorMessage);
+        $sink = new SocketSink(host: 'unix://' . $directory . '/log.sock', port: 0, timeout: 1.0, persistent: false);
+
+        self::assertTrue($sink->write("one\n"));
+        $connection = stream_socket_accept($collector, 2.0);
+        self::assertIsResource($connection);
+
+        self::assertSame("one\n", fgets($connection));
+        $sink->close();
+        fclose($connection);
+        fclose($collector);
+        Temporary::remove($directory);
     }
 
     #[Test]

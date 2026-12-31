@@ -22,12 +22,13 @@ use UnitEnum;
 /**
  * Reads a value of any type as the data of a record, by the rules that
  * ContextNormalizer states. A formatter and a buffer read through this one
- * class, so they count the same items and leave out the same ones.
+ * class, so with the same limits they count the same items and leave out
+ * the same ones.
  *
  * With `deferred`, the record is written later, by a formatter that reads
- * the data again. What nothing can change then stays the value it is, also
- * inside an object: an exception, an enum, a number or a text. A date is
- * copied (ADR-011).
+ * the data again. An enum, a number or a text cannot change until then, so
+ * it stays the value it is, also inside an object. An exception stays too,
+ * so that a handler still finds it. A date is copied (ADR-011).
  *
  * Preconditions: `maxDepth` and `maxStringLength` are at least 1.
  *
