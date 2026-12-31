@@ -166,13 +166,14 @@ value are deprecated until 6.0.0.
   'max_files', 'host', 'port']], 'processors' => [names]]]])`. A `level`
   that is not a PSR-3 name is refused (2901).
 
-## 10. ARFA 1.3 and Spec V4.3.3
+## 10. ARFA 1.3 and Specification 4.12.0
 
 | Rule | How |
 |---|---|
 | P1 immutable state | entries, trace contexts, configs, policies and metrics are final readonly |
 | P2 composition | processors, samplers, handlers and sinks compose; bridges wrap contracts |
-| P5 coded failures, observability | LogCode, the families, the failure callback, ObservabilityBridge |
+| P5 continuous observability | Structured entries, trace context, failure callback and ObservabilityBridge |
+| Specification §8.4 coded failures | LogCode and exception families |
 | E-003 pure enums | LogLevel is pure; LogCode is backed because `getCode()` reads it |
 | §13, §17, §29, §30, §32 | checked by the conformance suite and the gates (ADR-003) |
 
