@@ -77,6 +77,23 @@ final class EntryCopierTest extends TestCase
         self::assertNotSame($due, $context['due']);
     }
 
+    /** Written as data, an exception would cost a record more items than in the log call. */
+    #[Test]
+    public function exceptionsEnumsAndDatesInsideAnObjectStayWhatTheyAreToo(): void
+    {
+        $exception = new \RuntimeException('Card declined');
+        $due = new \DateTime('2026-12-31T10:00:00Z');
+        $charge = (object) ['errors' => [$exception], 'error' => $exception, 'level' => LogLevel::Info, 'due' => $due];
+
+        $copy = new EntryCopier()->copyOf(Entries::at(context: ['charge' => $charge]))->context['charge'];
+
+        self::assertIsArray($copy);
+        self::assertSame(['__class', 'errors', 'error', 'level', 'due'], array_keys($copy));
+        self::assertSame([[$exception], $exception, LogLevel::Info], [$copy['errors'], $copy['error'], $copy['level']]);
+        self::assertEquals($due, $copy['due']);
+        self::assertNotSame($due, $copy['due']);
+    }
+
     #[Test]
     public function valuesWithATextOfTheirOwnBecomeIt(): void
     {
@@ -183,6 +200,18 @@ final class EntryCopierTest extends TestCase
         self::assertSame('x', $context['last']);
         self::assertSame(2, substr_count((string) json_encode($context, \JSON_THROW_ON_ERROR), '[max depth reached]'));
         self::assertSame(['fits' => $fits], new EntryCopier()->copyOf(Entries::at(context: ['fits' => $fits]))->context);
+    }
+
+    #[Test]
+    public function anExceptionStaysWhatItIsInAContextOverTheLimitToo(): void
+    {
+        $exception = new \RuntimeException('Card declined');
+
+        $context = new EntryCopier()->copyOf(Entries::at(context: ['charge' => (object) ['error' => $exception], 'list' => range(1, 10_000)]))->context;
+
+        self::assertSame(['__class' => 'stdClass', 'error' => $exception], $context['charge']);
+        self::assertIsArray($context['list']);
+        self::assertSame('[max items reached]', end($context['list']));
     }
 
     #[Test]

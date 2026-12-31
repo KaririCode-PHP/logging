@@ -114,3 +114,27 @@ be the place that protects what a buffer holds.
 - CWE-532: https://cwe.mitre.org/data/definitions/532.html
 - PSR-3 §1.3 (the `exception` key).
 - ADR-001, ADR-002, ADR-006, ADR-009.
+
+## Amendment — 5.4.0 (2026-12-31)
+
+A buffer and a formatter read through one internal class, `ContextReader`. In the
+first form of this decision, which no release had, `EntryCopier` counted the items
+of arrays itself and left the objects to `ContextNormalizer`. Near the limit of
+10,000 items the counts differed, and a buffer cut a record that was written whole
+in the log call:
+
+- It counted the class of an object that `SanitizationProcessor` had replaced. Of
+  5,000 such objects with one property each, a buffer wrote 3,333.
+- It made an array of an exception inside an object, and the formatter then
+  counted the fields of that array. Of 1,500 objects that held an exception with
+  three frames, a buffer wrote 909.
+
+With one reading there is one count. Exceptions, enums and dates now stay what
+they are inside an object too, so an exception there is no longer cut one level
+earlier.
+
+A channel without a buffer no longer pays for this decision: an array reaches the
+loop over its items in one call less, and the lane `logging-log` counts 0.5% fewer
+instructions than in 5.3.0 (106,349,456 against 106,871,931 with OPcache, and
+88,644,048 against 89,094,575 with the JIT, on one build of PHP 8.4.28 with
+Valgrind 3.22.0).
