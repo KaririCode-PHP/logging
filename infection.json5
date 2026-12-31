@@ -8,7 +8,7 @@
     // A mutant that turns a write or flattening loop endless is detected
     // at the time-out. Infection leaves out, as "required more time than
     // configured", a mutant whose covering test classes take longer
-    // together, so this is twice what they take on CI.
+    // together, so this is more than all of them take on CI.
     "timeout": 10,
     "logs": {
         "text": "build/infection/infection.log",

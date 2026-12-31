@@ -418,7 +418,11 @@ final class SanitizationProcessorTest extends TestCase
         $first = array_slice(array: $form, offset: 0, length: 10_003);
         $processor = new SanitizationProcessor(['iban']);
 
-        self::assertSame(['list' => range(1, 9_999), 'exception' => $redacted], $processor->process(Entries::at(context: ['list' => range(1, 9_999), 'exception' => $structure]))->context);
+        foreach ([9_997, 9_998, 9_999] as $length) {
+            $list = range(1, $length);
+            self::assertSame(['list' => $list, 'exception' => $redacted], $processor->process(Entries::at(context: ['list' => $list, 'exception' => $structure]))->context, "{$length} items");
+        }
+
         self::assertSame($first + ['exception' => $redacted], $processor->process(Entries::at(context: $form + ['exception' => $structure]))->context);
 
         $exception = new \RuntimeException('Card declined');
@@ -456,7 +460,7 @@ final class SanitizationProcessorTest extends TestCase
     {
         $fields = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, $length)), range(1, $length));
 
-        // Neither the class nor the exception is one of the ten thousand items.
+        // The class is no item, and the exception is written also where the limit falls on it.
         $form = ['__class' => 'stdClass'] + $fields + ['exception' => new \RuntimeException('Card declined'), 'id' => 7, 'ip' => '203.0.113.9'];
 
         foreach ([['list' => range(1, $length), 'id' => 7], ['object' => (object) $fields, 'id' => 7], $fields, $form] as $context) {
