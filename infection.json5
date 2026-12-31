@@ -6,9 +6,10 @@
     // machine.
     "source": { "directories": ["src"] },
     // A mutant that turns a write or flattening loop endless is detected
-    // at the time-out; the test cases covering any mutant (composer
-    // mutation runs only those) finish in under 2 s.
-    "timeout": 5,
+    // at the time-out. Infection leaves out, as "required more time than
+    // configured", a mutant whose covering test classes take longer
+    // together, so this is twice what they take on CI.
+    "timeout": 10,
     "logs": {
         "text": "build/infection/infection.log",
         "summary": "build/infection/summary.log"

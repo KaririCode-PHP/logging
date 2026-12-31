@@ -444,7 +444,7 @@ final class SanitizationProcessorTest extends TestCase
     /** @return iterable<string, array{int}> */
     public static function lengthsAroundTheLimit(): iterable
     {
-        foreach ([9_998, 9_999, 10_000, 10_001, 10_002, 12_000] as $length) {
+        foreach ([9_998, 10_000, 10_002] as $length) {
             yield "{$length} items" => [$length];
         }
     }

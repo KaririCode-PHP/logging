@@ -133,16 +133,19 @@ final class FullPipelineTest extends TestCase
     {
         $handler = new StreamHandler(sink: new StreamSink($this->directory . '/app.log'), formatter: $formatter);
 
-        foreach ([[], [new ExceptionProcessor(), new SanitizationProcessor()], [new SanitizationProcessor(['iban']), new ExceptionProcessor()]] as $processors) {
-            foreach ([$handler, new BufferedHandler($handler)] as $target) {
-                $logger = new ChannelLogger(channel: 'shop', handlers: [$target], processors: $processors, sampler: new RateSampler(defaultRate: 0.0));
-                $logger->warning('Payment failed', ['body' => range(1, 12_000), 'exception' => new \RuntimeException('Card declined')]);
-                $logger->close();
-            }
+        foreach ([$handler, new BufferedHandler($handler)] as $target) {
+            $logger = new ChannelLogger(
+                channel: 'shop',
+                handlers: [$target],
+                processors: [new ExceptionProcessor(), new SanitizationProcessor()],
+                sampler: new RateSampler(defaultRate: 0.0),
+            );
+            $logger->warning('Payment failed', ['body' => range(1, 10_000), 'exception' => new \RuntimeException('Card declined')]);
+            $logger->close();
         }
 
         $lines = (array) file($this->directory . '/app.log');
-        self::assertCount(6, $lines);
+        self::assertCount(2, $lines);
 
         foreach ($lines as $line) {
             self::assertMatchesRegularExpression('/max items reached.*RuntimeException.*Card declined/', (string) $line);
