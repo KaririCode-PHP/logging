@@ -24,18 +24,27 @@ use Throwable;
  * when the handler is destroyed. flush() writes every held entry even if
  * some fail, and reports whether all were written.
  *
+ * The target gets the data of the log call, whatever the application
+ * changes before the write: the values of PHP references and, for an
+ * object, its text or its redacted public properties, with its class under
+ * `__class`. Exceptions, enums and dates stay what they are (ADR-011).
+ *
  * Preconditions: `bufferSize` is at least 1; ConfigurationException
- * otherwise.
+ * otherwise. An entry with an object that cannot be read, because a
+ * property hook or its `__toString()` throws, is not held: handle() throws
+ * it on, or returns false when the entry made the buffer write, and a
+ * channel logger reports the entry to `onFailure`.
  *
  * Thread-safety: holds a buffer; one instance per process or worker. A
  * long-running worker should call close() at the end of each job, or the
  * buffer outlives it.
  *
- * Side effects: the target's, when it flushes. The `onFailure` of the
- * channel logger hears of each entry the target did not write, whether a
- * later entry, close() or the destructor flushed it. A handler of your own
- * around this one hides that: the logger then hears of a failed batch
- * once, with the entry that caused the flush.
+ * Side effects: the target's, when it flushes; reading an object may run
+ * its property hooks. The `onFailure` of the channel logger hears of each
+ * entry the target did not write, whether a later entry, close() or the
+ * destructor flushed it. A handler of your own around this one hides that:
+ * the logger then hears of a failed batch once, with the entry that caused
+ * the flush.
  *
  * Example:
  *
@@ -57,7 +66,7 @@ use Throwable;
  * unlink($file);
  * ```
  *
- * References: ADR-002.
+ * References: ADR-002, ADR-011.
  *
  * @see https://www.php.net/manual/en/class.countable.php
  *
@@ -68,6 +77,8 @@ final class BufferedHandler implements DeferredHandler, Countable
     /** @var list<array{LogEntry, (Closure(DeliveryException, LogEntry): void)|null}> each entry with the report of its loss */
     private array $buffer = [];
 
+    private readonly EntryCopier $copier;
+
     public function __construct(
         private readonly Handler $target,
         private readonly int $bufferSize = 50,
@@ -76,6 +87,8 @@ final class BufferedHandler implements DeferredHandler, Countable
         if ($bufferSize < 1) {
             throw ConfigurationException::bufferSizeBelowOne();
         }
+
+        $this->copier = new EntryCopier();
     }
 
     /** flush() catches what the target throws, so the destructor never throws. */
@@ -103,7 +116,7 @@ final class BufferedHandler implements DeferredHandler, Countable
         }
 
         if (!$entry->level->isAtLeast($this->flushLevel) && count($this->buffer) + 1 < $this->bufferSize) {
-            $this->buffer[] = [$entry, $onLoss];
+            $this->buffer[] = [$this->copier->copyOf($entry), $onLoss];
 
             return true;
         }
@@ -111,8 +124,11 @@ final class BufferedHandler implements DeferredHandler, Countable
         $drained = $this->drain($onLoss);
 
         try {
+            // A copy here too, so that the target gets every entry in one shape, whatever made the buffer write.
+            $copy = $this->copier->copyOf($entry);
+
             // With a report, the result speaks for this entry only: the others were reported one by one.
-            return Delivery::to(handler: $this->target, entry: $entry, onLoss: $onLoss) && ($drained || $onLoss !== null);
+            return Delivery::to(handler: $this->target, entry: $copy, onLoss: $onLoss) && ($drained || $onLoss !== null);
         } catch (Throwable) {
             return false;
         }

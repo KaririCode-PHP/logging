@@ -236,6 +236,51 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame('[max depth reached]', $normalized['referrer']['name']);
     }
 
+    /** A processor or a buffer read the object before; the formatter writes the same record (ADR-011). */
+    #[Test]
+    public function theDataOfAnObjectIsWrittenLikeTheObject(): void
+    {
+        $customer = new Customer(name: 'Ana', taxId: 'x', card: 'y');
+        $data = ['__class' => Customer::class, 'referrer' => null, 'name' => 'Ana'];
+        $last = new ContextNormalizer(maxDepth: 1);
+
+        self::assertSame(
+            ['customer' => ['__class' => Customer::class, 'referrer' => '[max depth reached]', 'name' => '[max depth reached]']],
+            $last->normalize(['customer' => $data]),
+        );
+        self::assertSame(['customer' => ['__class' => Customer::class]], $last->normalize(['customer' => ['__class' => Customer::class]]));
+        self::assertSame($data, array_slice((array) new ContextNormalizer()->normalize($customer), 0, 3));
+    }
+
+    #[Test]
+    public function theClassInTheDataOfAnObjectIsNoItem(): void
+    {
+        $rows = array_fill(0, 5_000, ['__class' => \stdClass::class, 'id' => 1]);
+
+        self::assertSame($rows, new ContextNormalizer()->normalize($rows));
+    }
+
+    /** A key of the caller that only looks like it is an item like any other, and what it names is never loaded (CWE-470). */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aNameThatIsNoLoadedClassIsAnOrdinaryValue(): void
+    {
+        $asked = [];
+        $loader = static function (string $class) use (&$asked): void {
+            $asked[] = $class;
+        };
+        spl_autoload_register($loader);
+
+        try {
+            $normalized = new ContextNormalizer(maxDepth: 1, maxStringLength: 12)->normalize(['form' => ['__class' => 'App\\Unknown'], '__class' => 'App\\Unknown\\Type']);
+        } finally {
+            spl_autoload_unregister($loader);
+        }
+
+        self::assertSame(['form' => ['__class' => '[max depth reached]'], '__class' => 'App\\Unknown\\...[truncated]'], $normalized);
+        self::assertSame([], $asked);
+    }
+
     #[Test]
     public function resources(): void
     {

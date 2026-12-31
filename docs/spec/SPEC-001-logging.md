@@ -19,7 +19,7 @@ src/
 ├── Contract/      7 interfaces: Formatter, Handler, Processor, Sampler, Sink, ChannelRegistry, LoggerFactory
 ├── Core/          ChannelLogger, Logger, ChannelRegistry, LoggerFactory, NullLogger
 │   ├── Formatter/ JsonFormatter, LineFormatter, LogfmtFormatter, ContextNormalizer; Escaper and StackFrame (internal)
-│   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler; DeferredHandler and Delivery (internal)
+│   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler; DeferredHandler, Delivery and EntryCopier (internal)
 │   ├── Processor/ TraceContext, Timestamp, Host, Memory, Exception, Sanitization
 │   ├── Redaction/ SensitiveNames, ContextRedactor (internal)
 │   ├── Sampler/   AlwaysSampler, RateSampler, AdaptiveSampler; AlwaysKept (internal)
@@ -91,7 +91,9 @@ Stringable objects, other objects by public properties with
 `maxStringLength`, nesting cut at `maxDepth`, array elements, properties,
 frames and causes cut at 10,000 for one value, INF and NaN as strings.
 Inside an object it writes `***` for every property and array key with a
-sensitive name. `SanitizationProcessor` redacts the arrays of context and
+sensitive name. An array with a class under `__class` stands for an object
+that a processor or a buffer read, and is written like it: the class is no
+item and has no level. `SanitizationProcessor` redacts the arrays of context and
 extra and, when it was given additional names, the objects in them: one
 that holds a sensitive name is replaced by its redacted public data. It
 reads 10,000 items of each and replaces later nested values with its
@@ -104,7 +106,7 @@ marker; an array found below itself through a reference is named.
 | StreamHandler | formats entries at or above its level and writes them to its sink |
 | RotatingFileHandler | `<base>-<date>.log`; on a new date closes the old file and deletes the oldest files of that name pattern beyond `maxFiles`, counting the current one (ADR-010) |
 | FilterHandler | a band `[minimumLevel, maximumLevel]`; an empty band is rejected (2990) |
-| BufferedHandler | flushes at `bufferSize`, on an entry at `flushLevel` or above, on `close()` and on destruction; `flush()` writes all and reports loss; each entry it could not write reaches `onFailure` |
+| BufferedHandler | flushes at `bufferSize`, on an entry at `flushLevel` or above, on `close()` and on destruction; `flush()` writes all and reports loss; each entry it could not write reaches `onFailure`; the target gets the data of the log call: values for PHP references, text or redacted public properties for objects, exceptions, enums and dates as they are (ADR-011) |
 | FallbackHandler | the fallback writes what the primary does not want, does not write or throws on; not what a `BufferedHandler` as primary loses later |
 | StreamSink | lazy open, directory creation for plain paths, exclusive lock per write, writing modes a, w, c, x (with b) |
 | SocketSink | lazy connect with timeout, optional persistence, reconnect after a failed write |
@@ -184,13 +186,13 @@ value are deprecated until 6.0.0.
 | src/Enum | 1 |
 | src/Exception | 6 |
 | src/Core/Formatter | 6 |
-| src/Core/Handler | 8 |
+| src/Core/Handler | 9 |
 | src/Core/Redaction | 2 |
 | src/Integration | 4 |
 | src/Core/Processor | 6 |
 | src/Core/Sampler | 4 |
 | src/Core/Sink | 5 |
 | src/ValueObject | 5 |
-| tests/Unit | 29, of which 6 are doubles |
+| tests/Unit | 34, of which 8 are doubles |
 | tests/Integration | 2 |
 | tests/Conformance | 2 |

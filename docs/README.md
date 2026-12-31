@@ -33,6 +33,7 @@ Application ── PSR-3 ──► Logger ─── channel('audit') ──► C
 | [ADR-008](adr/ADR-008-specification-4.8.1-failures-and-a-log-lane.md) | Specification 4.8.1: one rule per named constructor, typed failure data, a log lane |
 | [ADR-009](adr/ADR-009-redaction-is-not-optional-in-configuration.md) | Redaction is not optional in configuration |
 | [ADR-010](adr/ADR-010-rotation-knows-its-files-by-name.md) | Rotation knows its files by name (amends ADR-005) |
+| [ADR-011](adr/ADR-011-a-buffer-holds-data-not-objects.md) | A buffer holds data, not objects (completes ADR-001 and ADR-006) |
 | [SPEC-001](spec/SPEC-001-logging.md) | Component specification |
 | [QD-V4110-COMPLIANCE](quality/QD-V4110-COMPLIANCE.md) | Gate results of 5.3.0 against Specification 4.11.0 |
 | [QD-V480-COMPLIANCE](quality/QD-V480-COMPLIANCE.md) | Measured gate results of 5.1.0 against Specification 4.8.1 |

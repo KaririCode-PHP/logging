@@ -18,7 +18,10 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * reaches the logger's failure callback.
  *
  * Preconditions: handle() may throw; the channel logger catches it, so a
- * failing handler never fails the code that logs (ADR-002).
+ * failing handler never fails the code that logs (ADR-002). An entry can
+ * hold objects and PHP references of the application: a handler that
+ * writes it after handle() returned copies their data in the call, or is
+ * put behind a BufferedHandler, which does (ADR-011).
  *
  * Thread-safety: implementations may hold buffers and open streams; one
  * instance per process or worker.
@@ -45,7 +48,7 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * assert($handler->count === 1);   // only the error was wanted
  * ```
  *
- * References: ADR-001, ADR-002.
+ * References: ADR-001, ADR-002, ADR-011.
  *
  * @see https://www.php-fig.org/psr/psr-3/
  *
