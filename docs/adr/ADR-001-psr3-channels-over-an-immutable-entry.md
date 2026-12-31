@@ -80,3 +80,9 @@ took the interface.
 - OpenTelemetry Logs Data Model: https://opentelemetry.io/docs/specs/otel/logs/data-model/
 - KaririCode Specification V4.3.3 §5, §18; ARFA 1.3 P2, E-003.
 - ADR-002, ADR-005.
+
+## Amendment — 5.4.0 (2026-12-31)
+
+The references cite ARFA 1.3 P2 for immutable values. In the text of ARFA 1.3 that
+is principle P1, Immutable State Transformation; P2 is Reactive Flow Composition.
+The decision does not change.
