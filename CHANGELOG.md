@@ -60,12 +60,12 @@ follows [Semantic Versioning](https://semver.org/).
   bytes, so such texts take 8 MB at most. Where they do not fit, they are cut at 10,000
   characters, as a formatter does by default.
 - `SanitizationProcessor` passes on the first 10,003 items of a longer array, the context
-  included, and an object with more fields as an array of as many when you give it names.
-  `ExceptionProcessor` keeps as many fields of the context, and both keep the exception. A
-  record has 10,000 items, so it stays the same, except that a placeholder of `interpolate` is
-  not filled from a later field of the context. A handler of yours got all of them. The README
-  names it under *Compatibility*, and says what to do when the context itself is what a client
-  sent.
+  included, and an object with more than 10,000 fields as an array of as many at most when
+  you give it names. `ExceptionProcessor` keeps as many fields of the context, and both keep
+  the exception. A record has 10,000 items, so it stays the same, except that a placeholder
+  of `interpolate` is not filled from a later field of the context. A handler of yours got
+  all of them. The README names it under *Compatibility*, and says what to do when the
+  context itself is what a client sent.
 - `Escaper` no longer copies a text to check its UTF-8. `JsonFormatter` and `LineFormatter`
   take less memory while they write a long record, about a third less for plain text in the
   context, and a log call through the channel of the README runs 15% fewer instructions than in

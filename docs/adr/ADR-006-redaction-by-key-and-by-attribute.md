@@ -107,9 +107,9 @@ limit of 128 MB, a body of 1.1 MB was enough.
 
 - An array with more items is cut after 10,003 of them, before anything else reads
   it. Three more than a record has stay: one because the formatter writes
-  `[max items reached]` in its place, and two because the exception of an entry and the
-  class of an object are no items. A record would leave out the next field without a
-  word otherwise.
+  `[max items reached]` in its place, one because the exception of an entry is written
+  also where the limit falls on it, and one because the class of an object is no item.
+  A record would leave out the next field without a word otherwise.
 - The fields of a `stdClass` are read one by one, without reflection, up to the same
   number. `json_decode()` makes such objects, with as many fields as a client sends.
   An object of another class is still read by reflection, because its author chose the
@@ -117,8 +117,8 @@ limit of 128 MB, a body of 1.1 MB was enough.
   application fills with the names that a client sent, nor for a `stdClass` that a cast
   made of an array which the application keeps: the two share their fields, and PHP
   copies all of them before it gives the first one.
-- `SanitizationProcessor` replaces an object by what it read of it when more fields
-  are left, since one of them may have a sensitive name.
+- `SanitizationProcessor` replaces an object with more than 10,000 fields by what it
+  read of it, since a field that it did not read may have a sensitive name.
 - The cut is made for each array and object by itself. A field after a long list,
   such as a request ID, still reaches the handlers.
 - The value under `exception` has 10,000 items of its own where the others leave too

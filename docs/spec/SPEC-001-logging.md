@@ -67,7 +67,8 @@ src/
   `withTrace()` sets the trace; `interpolatedMessage()` fills `{key}`
   placeholders with context values cast to string (strings, numbers,
   booleans, null, Stringable), the first 100 that have a value, and cuts
-  each value at 10,000 characters; an object gives its text once.
+  each value at 10,000 characters; an object gives its text at most once
+  for each name.
 - `TraceContext`: W3C IDs (32 and 16 lowercase hex digits, not all
   zero), validated (2930, 2931); `generate()`; `fromTraceparent()` returns
   a child span of the header's span, or null for an unusable header

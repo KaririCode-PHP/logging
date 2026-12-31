@@ -18,8 +18,8 @@ use stdClass;
  *
  * ContextNormalizer writes 10,000 items of a value. Three more stay here:
  * one because it writes `[max items reached]` in the place of the next one,
- * and two because the exception of an entry and the class of an object are
- * no items.
+ * one because it writes the exception of an entry also where the limit falls
+ * on it, and one because the class of an object is no item.
  *
  * Preconditions: none.
  *
