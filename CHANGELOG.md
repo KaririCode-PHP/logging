@@ -12,9 +12,11 @@ follows [Semantic Versioning](https://semver.org/).
 
 - `BufferedHandler` holds the data of the log call, not the objects and PHP references
   of the application (#21, [ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)).
-  Before, a field added to them between the call and the write was written without
-  redaction (CWE-532), and a value changed in between was written as changed. Update if
-  your application uses a buffer.
+  Before, a sensitive field that the application added between the call and the write
+  could be written in clear (CWE-532): in an array behind a PHP reference, under any
+  name; inside an object, under a name that is not built in, such as those that you add
+  to `SanitizationProcessor`. A value changed in between could be written as changed.
+  Update if your application uses a buffer.
 
 ### Fixed
 
