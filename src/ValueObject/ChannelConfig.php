@@ -47,7 +47,7 @@ use KaririCode\Logging\Enum\LogLevel;
  * assert($factory->create('http') instanceof ChannelLogger && $http->sampler === null);
  * ```
  *
- * References: ADR-001; ARFA 1.3 P2 (immutable values).
+ * References: ADR-001; ARFA 1.3 P1 (immutable state).
  *
  * @see https://www.php-fig.org/psr/psr-3/
  *

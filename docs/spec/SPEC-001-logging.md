@@ -170,8 +170,8 @@ value are deprecated until 6.0.0.
 
 | Rule | How |
 |---|---|
-| P2 immutable values | entries, trace contexts, configs, policies and metrics are final readonly |
-| P3 composition | processors, samplers, handlers and sinks compose; bridges wrap contracts |
+| P1 immutable state | entries, trace contexts, configs, policies and metrics are final readonly |
+| P2 composition | processors, samplers, handlers and sinks compose; bridges wrap contracts |
 | P5 coded failures, observability | LogCode, the families, the failure callback, ObservabilityBridge |
 | E-003 pure enums | LogLevel is pure; LogCode is backed because `getCode()` reads it |
 | §13, §17, §29, §30, §32 | checked by the conformance suite and the gates (ADR-003) |

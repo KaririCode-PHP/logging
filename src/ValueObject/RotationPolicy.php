@@ -44,7 +44,7 @@ use KaririCode\Logging\Exception\ConfigurationException;
  * assert($policy->parse('2026-13-01') === null);
  * ```
  *
- * References: ADR-005; ARFA 1.3 P2 (immutable values).
+ * References: ADR-005; ARFA 1.3 P1 (immutable state).
  *
  * @see https://www.php.net/manual/en/datetime.format.php
  *

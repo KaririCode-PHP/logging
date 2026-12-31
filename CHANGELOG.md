@@ -38,6 +38,8 @@ follows [Semantic Versioning](https://semver.org/).
   promise: contexts of more than 10,000 items, sensitive names inside objects, keys that
   become the same in logfmt, and the entries that a buffer loses.
 - SPEC-001 calls ARFA level 1 by its name in the standard, Core.
+- The docblocks, SPEC-001, ADR-001 and ADR-007 give the principles of ARFA 1.3 their own
+  numbers: P1 for immutable state and P2 for composition, instead of P2 and P3.
 - SECURITY.md says why each runtime dependency is needed, that both locks are committed,
   that the release has the SBOM and that each release is a signed tag.
 

@@ -84,3 +84,9 @@ kariricode/processor-pipeline, sanitizers and transformers).
 - KaririCode Specification V4.3.3 §31; ARFA 1.3 P3.
 - kariricode/service-client ADR-007.
 - ADR-001, ADR-002.
+
+## Amendment — 5.4.0 (2026-12-31)
+
+The references cite ARFA 1.3 P3 for composition. In the text of ARFA 1.3 that is
+principle P2, Reactive Flow Composition; P3 is Metric-Driven Adaptive Control. The
+decision does not change.
