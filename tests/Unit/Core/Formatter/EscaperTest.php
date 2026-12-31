@@ -61,6 +61,19 @@ final class EscaperTest extends TestCase
         self::assertSame("a\u{FFFD}\\nb", Escaper::text("a\xFF\nb"));
     }
 
+    /** The body of a request can be long, and each copy of its text takes as much memory again. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aLongTextIsNotCopiedToCheckIt(): void
+    {
+        $text = str_repeat('José & ', 500_000);
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+
+        self::assertSame($text, Escaper::text($text));
+        self::assertLessThan(intdiv(strlen($text), 2), memory_get_peak_usage() - $before);
+    }
+
     #[Test]
     public function entitiesInTheTextSurvive(): void
     {
