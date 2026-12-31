@@ -117,15 +117,29 @@ limit of 128 MB, a body of 1.1 MB was enough.
   are left, since one of them may have a sensitive name.
 - The cut is made for each array and object by itself. A field after a long list,
   such as a request ID, still reaches the handlers.
+- The value under `exception` has 10,000 items of its own where the others leave too
+  few, in the redaction and in the formatters. In 5.3.0, a body of 10,000 items before
+  it took its place: the samplers did not find the exception by which they keep an
+  entry, and the record did not say what failed. A client could hide its own failed
+  request that way (CWE-223).
+- `LogEntry::interpolatedMessage()` looks up the values that the message names. It
+  fills the first 100 placeholders that have one, with up to 10,000 characters of each.
+  An error message can hold text of a client, such as the name of an unknown field, and
+  this text can repeat a placeholder for a long value of the same request. With 5.3.0,
+  32 KB were enough to end a process.
 
 For a body with 300,000 items in one list or object, a log call adds up to 6 MB to the
 memory of the process, and as much for one with ten times as many. The worst body that
-was tried, with 40,000 fields at each of 40 levels, adds 43 MB. The records stay the
-same. A handler of an application gets no more than 10,001 items of one array, which the
-README names under *Compatibility*.
+was tried, with 40,000 fields at each of 40 levels, adds 43 MB. A record has 10,000 items,
+so it stays the same, except that the exception is always in it, and that a placeholder is
+not filled from a field that was cut. A handler of an application gets no more than 10,001
+items of one array, which the README names under *Compatibility*.
 
 | Alternative | Why not |
 |---|---|
 | Copy only what changes | one copy of the list is left, and a body of 8 MB can hold a list whose copy takes 67 MB |
 | Cut the whole context where the 10,000 items end | the fields after a long list would no longer reach the handlers |
 | Replace a longer array by the marker | hides the items that a record had until now |
+| Count the items of the exception before the others | cuts a body that is written whole now |
+| Put the exception first in the context | changes the order of the fields in every record |
+| Let the samplers choose before the processors run | a sampler of an application would get the entry before the redaction |

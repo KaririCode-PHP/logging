@@ -66,7 +66,8 @@ src/
   keys win), `withReplacedContext()`/`withReplacedExtra()` replace,
   `withTrace()` sets the trace; `interpolatedMessage()` fills `{key}`
   placeholders with context values cast to string (strings, numbers,
-  booleans, null, Stringable).
+  booleans, null, Stringable), the first 100 that have a value, and cuts
+  each value at 10,000 characters.
 - `TraceContext`: W3C IDs (32 and 16 lowercase hex digits, not all
   zero), validated (2930, 2931); `generate()`; `fromTraceparent()` returns
   a child span of the header's span, or null for an unusable header
@@ -89,7 +90,9 @@ file:line, frames, previous), dates (RFC 3339 with milliseconds), enums,
 Stringable objects, other objects by public properties with
 `#[SensitiveField]` replaced, cycles named, strings cut at
 `maxStringLength`, nesting cut at `maxDepth`, array elements, properties,
-frames and causes cut at 10,000 for one value, INF and NaN as strings.
+frames and causes cut at 10,000 for one value, INF and NaN as strings. The
+value under `exception` has 10,000 of its own where the others leave too
+few.
 Inside an object it writes `***` for every property and array key with a
 sensitive name. An array with a class under `__class` stands for an object
 that a processor or a buffer read, and is written like it: the class is no
@@ -97,7 +100,8 @@ item and has no level. `SanitizationProcessor` redacts the arrays of context and
 extra and, when it was given additional names, the objects in them: one
 that holds a sensitive name is replaced by its redacted public data. It
 reads 10,000 items of each and replaces later nested values with its
-marker; an array, or an object that it reads, is cut after 10,001 items; an
+marker; an array, or an object that it reads, is cut after 10,001 items; the
+value under `exception` always goes on, with items of its own as above; an
 array found below itself through a reference is named.
 
 ## 7. Handlers and Sinks

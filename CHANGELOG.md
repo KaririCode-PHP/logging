@@ -23,6 +23,19 @@ follows [Semantic Versioning](https://semver.org/).
   reflection for each field of what `json_decode()` returns, and `ExceptionProcessor` and
   `interpolate` made a copy of every field of the context. A body of 1.1 MB could end a
   process that has 128 MB. Update if your application logs what clients send.
+- `LogEntry::interpolatedMessage()`, and with it `interpolate` of `LineFormatter`, fills the
+  first 100 placeholders that have a value, with up to 10,000 characters of each (CWE-770,
+  [ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)). Before, it filled all of
+  them with the whole values. Where a message held text of a client, a body of 32 KB could
+  end a process that has 128 MB. Update if your application fills the placeholders of such
+  messages.
+- What failed is in the log, however long the body beside it is that a client sent (CWE-223,
+  [ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)). The value under
+  `exception` has 10,000 items of its own where the others leave too few, in the redaction and
+  in the record. In 5.3.0, a body of 10,000 items before it took its place: the record did not
+  say what failed, and with `ExceptionProcessor` before `SanitizationProcessor` a sampler
+  dropped the entry like a routine one. Update if your application logs exceptions after the
+  body of a request.
 
 ### Fixed
 
@@ -47,10 +60,12 @@ follows [Semantic Versioning](https://semver.org/).
   characters, as a formatter does by default.
 - `SanitizationProcessor` passes on the first 10,001 items of a longer array, and an object
   with more fields as an array of as many when you give it names. `ExceptionProcessor` keeps
-  as many fields of the context, and the exception. No record changes: one has 10,000 items.
-  A handler of yours got all of them. The README names it under *Compatibility*.
-- `LogEntry::interpolatedMessage()` fills placeholders with the first 10,000 values of the
-  context that can fill one.
+  as many fields of the context, and the exception. A record has 10,000 items, so it stays
+  the same, except that a placeholder of `interpolate` is not filled from a later field of the
+  context. A handler of yours got all of them. The README names it under *Compatibility*, and
+  says what to do when the context itself is what a client sent.
+- `JsonFormatter` and `LineFormatter` take at least a third less memory while they write a long
+  record, because `Escaper` no longer copies a text to check its UTF-8.
 - An entry that a buffer would hold, with an object that cannot be read, is reported to
   `onFailure` in the log call, with the cause, instead of when the buffer writes. One that
   makes the buffer write is reported as not written, without the cause, as in 5.3.0.

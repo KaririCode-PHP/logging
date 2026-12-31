@@ -274,9 +274,9 @@ sensitive name is written as `***`, and so is such a key in an array that the ob
 holds, at any depth. The names you add to `SanitizationProcessor` apply there too: an
 object that holds one reaches the handlers as an array of its redacted public data.
 The processor reads 10,000 items of the context, and as many of the extra fields;
-nested values after them reach the handlers as `***`, and a longer array or object is
-cut. An array that holds itself through a PHP reference is written once, then as
-`[circular array]`.
+nested values after them reach the handlers as `***`, and a longer array is cut, as is
+a longer object when you gave the processor names. An array that holds itself through a
+PHP reference is written once, then as `[circular array]`.
 Mark every other property that must never be logged:
 
 ```php
@@ -313,13 +313,15 @@ instead of the caller.
 | Formatter | Output |
 |---|---|
 | `JsonFormatter` | one JSON object per line; invalid UTF-8 becomes U+FFFD, and a value JSON cannot encode becomes a marker instead of losing the entry |
-| `LineFormatter` | `[time] channel.LEVEL: message {context} {extra} [trace:id]`; `interpolate` fills PSR-3 placeholders |
+| `LineFormatter` | `[time] channel.LEVEL: message {context} {extra} [trace:id]`; `interpolate` fills PSR-3 placeholders: the first 100 that have a value, with up to 10,000 characters of each |
 | `LogfmtFormatter` | `ts=… level=info channel=app msg="…" user.id=7`; a context key never replaces a record field or another key |
 
 `ContextNormalizer` prepares the values for all three: dates as RFC 3339, enums by
 value or name, objects by their public properties, cycles by name. It cuts nesting
 at `maxDepth`, strings at `maxStringLength`, and the context and the extra fields
-at 10,000 items each, counting every level and the frames of exceptions.
+at 10,000 items each, counting every level and the frames of exceptions. The value
+under `exception` has 10,000 of its own where the others leave too few, so the body
+of a request beside it, however long, does not hide what failed.
 
 Control characters, line and paragraph separators and bidi controls are
 written as escapes in every format, so `"paid\n[2026-11-28] app.INFO:
@@ -477,10 +479,13 @@ The 52 public types tagged `@api` are covered: within 5.x, a release does not re
 
 They did not wait for 6.0, because until then one log entry could take the memory of a process, a secret inside an object could be written, and values and entries could be lost without a report.
 
-5.4.0 makes two more for security, and the first also corrects a wrong result:
+5.4.0 makes three more for security, and the first also corrects a wrong result:
 
 - Behind a `BufferedHandler`, data takes the place of the objects of an entry: their text, cut at 10,000 characters where it is too long for the copy, or an array of their redacted public properties with the class under `__class`; a resource becomes a text such as `resource(stream)`. Exceptions, enums and dates stay what they are. A handler of yours gets this data, with at most 10,000 items of the context and as many of the extra fields, and so does your `onFailure` callback for an entry that the buffer held and lost. In 5.3.0 both got the objects, with all that the application had changed in them since the log call and no redaction had seen. If one of them needs something else of an object, let a processor put that into the context. A callback has to take the array as well: what it throws is ignored, so a method call on the array would hide the loss ([ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)).
-- `SanitizationProcessor` passes on the first 10,001 items of an array that has more. When you give it names, an object with more fields goes on as an array of as many, with its class under `__class`. `ExceptionProcessor` keeps as many fields of the context, and the exception. In 5.3.0 a handler of yours got all of them. No record changes, because a record has 10,000 items. If your handler needs a longer list, let a processor that runs before these put the part that it needs into the context. This did not wait for 6.0, because the body of one request could end the process that logged it ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+- `SanitizationProcessor` passes on the first 10,001 items of an array that has more. When you give it names, an object with more fields goes on as an array of as many, with its class under `__class`. `ExceptionProcessor` keeps as many fields of the context, and the exception. In 5.3.0 a handler of yours got all of them. A record has 10,000 items, so it stays the same, except that a placeholder of `interpolate` is not filled from a later field of the context. When the context itself is what a client sent, later processors, samplers and handlers do not get the fields after the first 10,001. Put your own fields first, or log the body under a key of its own: `['id' => $id, 'body' => $body]`. If your handler needs a longer list, let a processor that runs before these put the part that it needs into the context ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+- `LogEntry::interpolatedMessage()`, and with it `interpolate` of `LineFormatter`, fills the first 100 placeholders that have a value, and cuts each value at 10,000 characters. In 5.3.0 it filled all of them with the whole values. If you need more of a text, take it from the context of the record, where `maxStringLength` of `ContextNormalizer` sets the length ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+
+They did not wait for 6.0, because until then a secret could be written after the redaction had run, and one request could end the process that logged it.
 
 ## Upgrading
 
