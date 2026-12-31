@@ -6,6 +6,13 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `BufferedHandler` now holds normalized context and extra data instead
+  of live objects and references. The target and loss callback see the
+  data at the time of the log call, subject to the default limits of
+  `ContextNormalizer` (#21).
+
 ### Documentation
 
 - The README, under *Compatibility*, ADR-002, ADR-005 and ADR-006 name what 5.3.0 leaves

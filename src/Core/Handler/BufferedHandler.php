@@ -7,6 +7,7 @@ namespace KaririCode\Logging\Core\Handler;
 use Closure;
 use Countable;
 use KaririCode\Logging\Contract\Handler;
+use KaririCode\Logging\Core\Formatter\ContextNormalizer;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\DeliveryException;
@@ -23,6 +24,8 @@ use Throwable;
  * arrives (so the context of an error is written with it), on close() and
  * when the handler is destroyed. flush() writes every held entry even if
  * some fail, and reports whether all were written.
+ * Held entries keep the context and extra data as ContextNormalizer
+ * reads them at the time of the call, not the caller's live values.
  *
  * Preconditions: `bufferSize` is at least 1; ConfigurationException
  * otherwise.
@@ -68,6 +71,8 @@ final class BufferedHandler implements DeferredHandler, Countable
     /** @var list<array{LogEntry, (Closure(DeliveryException, LogEntry): void)|null}> each entry with the report of its loss */
     private array $buffer = [];
 
+    private readonly ContextNormalizer $normalizer;
+
     public function __construct(
         private readonly Handler $target,
         private readonly int $bufferSize = 50,
@@ -76,6 +81,8 @@ final class BufferedHandler implements DeferredHandler, Countable
         if ($bufferSize < 1) {
             throw ConfigurationException::bufferSizeBelowOne();
         }
+
+        $this->normalizer = new ContextNormalizer();
     }
 
     /** flush() catches what the target throws, so the destructor never throws. */
@@ -103,7 +110,15 @@ final class BufferedHandler implements DeferredHandler, Countable
         }
 
         if (!$entry->level->isAtLeast($this->flushLevel) && count($this->buffer) + 1 < $this->bufferSize) {
-            $this->buffer[] = [$entry, $onLoss];
+            try {
+                // PHP references survive an array copy. Rebuild both fields before the caller can change them.
+                $held = $entry->withReplacedContext((array) $this->normalizer->normalize($entry->context))
+                    ->withReplacedExtra((array) $this->normalizer->normalize($entry->extra));
+            } catch (Throwable) {
+                return false;
+            }
+
+            $this->buffer[] = [$held, $onLoss];
 
             return true;
         }

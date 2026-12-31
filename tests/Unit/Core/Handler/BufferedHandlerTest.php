@@ -7,16 +7,76 @@ namespace KaririCode\Logging\Tests\Unit\Core\Handler;
 use KaririCode\Logging\Contract\Handler;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
+use KaririCode\Logging\Exception\DeliveryException;
 use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Core\Handler\BufferedHandler;
+use KaririCode\Logging\Core\Processor\SanitizationProcessor;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use KaririCode\Logging\ValueObject\LogEntry;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class BufferedHandlerTest extends TestCase
 {
+    #[Test]
+    #[Group('fail-closed')]
+    public function aHeldEntryKeepsTheDataAtTheTimeOfTheCall(): void
+    {
+        $target = new RecordingHandler();
+        $buffered = new BufferedHandler($target);
+        $customer = (object) ['name' => 'Ana', 'password' => 'private'];
+        $fields = ['city' => 'Recife'];
+        $count = 1;
+        $entry = Entries::at(context: ['customer' => $customer, 'address' => &$fields], extra: ['request' => ['count' => &$count]]);
+        $processed = (new SanitizationProcessor())->process($entry);
+
+        self::assertTrue($buffered->handle($processed));
+        $customer->name = 'Jo';
+        $fields['password'] = 'added later';
+        $count = 2;
+        self::assertTrue($buffered->flush());
+
+        $written = $target->entries[0];
+        self::assertSame(['__class' => 'stdClass', 'name' => 'Ana', 'password' => '***'], $written->context['customer']);
+        self::assertSame(['city' => 'Recife'], $written->context['address']);
+        self::assertSame(['request' => ['count' => 1]], $written->extra);
+        self::assertSame('private', $customer->password);
+        self::assertSame($entry->timestamp, $written->timestamp);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aValueThatCannotBeReadIsNotHeld(): void
+    {
+        $buffered = new BufferedHandler(new RecordingHandler());
+        $value = new class implements \Stringable {
+            public function __toString(): string
+            {
+                throw new \RuntimeException('unreadable');
+            }
+        };
+
+        self::assertFalse($buffered->handle(Entries::at(context: [$value])));
+        self::assertCount(0, $buffered);
+    }
+
+    #[Test]
+    public function aDeferredLossReportsTheDataThatWasHeld(): void
+    {
+        $buffered = new BufferedHandler(new RecordingHandler(result: false));
+        $value = 'original';
+        $lost = [];
+        $buffered->handleDeferred(Entries::at(context: ['value' => &$value]), static function (DeliveryException $failure, LogEntry $entry) use (&$lost): void {
+            $lost[] = $entry->context;
+        });
+        $value = 'changed';
+
+        self::assertFalse($buffered->flush());
+        self::assertSame([['value' => 'original']], $lost);
+    }
+
     #[Test]
     public function holdsEntriesUntilTheBufferIsFull(): void
     {
