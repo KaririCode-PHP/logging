@@ -161,6 +161,12 @@ final class ContextNormalizerTest extends TestCase
             new ContextNormalizer()->normalize($customer),
         );
         self::assertSame('private values are not written', $customer->password());
+
+        // The object that json_decode() makes declares nothing, so the names of its fields decide.
+        self::assertSame(
+            ['__class' => 'stdClass', 'name' => 'Ana', 'Password' => '***', 7 => 'x'],
+            new ContextNormalizer()->normalize((object) ['name' => 'Ana', 'Password' => 'p', 7 => 'x']),
+        );
     }
 
     #[Test]
