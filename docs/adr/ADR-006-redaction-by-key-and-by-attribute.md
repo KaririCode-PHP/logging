@@ -130,9 +130,10 @@ limit of 128 MB, a body of 1.1 MB was enough.
 
 For a body with 300,000 items in one list or object, a log call adds up to 6 MB to the
 memory of the process, and as much for one with ten times as many. The worst body that
-was tried, with 40,000 fields at each of 40 levels, adds 43 MB. A record has 10,000 items,
-so it stays the same, except that the exception is always in it, and that a placeholder is
-not filled from a field that was cut. A handler of an application gets no more than 10,001
+was tried has 20,000 fields at each of 40 levels, once under `exception` and once beside
+it: decoded, it takes 286 MB, and a log call adds 65 MB. A record has 10,000 items, so it
+stays the same, except that the exception is always in it, and that a placeholder is not
+filled from a field that was cut. A handler of an application gets no more than 10,001
 items of one array, which the README names under *Compatibility*.
 
 | Alternative | Why not |
