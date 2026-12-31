@@ -17,7 +17,7 @@ follows [Semantic Versioning](https://semver.org/).
   name; inside an object, under a name that is not built in, such as those that you add
   to `SanitizationProcessor`. A value changed in between could be written as changed.
   Update if your application uses a buffer.
-- A log call copies the first 10,001 items of an array or object at most, however large the
+- A log call copies the first 10,003 items of an array or object at most, however large the
   body is that a client sent (CWE-770, [ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
   Before, `SanitizationProcessor` copied the longer arrays, a formatter made an object of
   reflection for each field of what `json_decode()` returns, and `ExceptionProcessor` and
@@ -35,7 +35,8 @@ follows [Semantic Versioning](https://semver.org/).
   in the record. In 5.3.0, a body of 10,000 items before it took its place: the record did not
   say what failed, and with `ExceptionProcessor` before `SanitizationProcessor` a sampler
   dropped the entry like a routine one. Update if your application logs exceptions after the
-  body of a request.
+  body of a request. What else follows a long body is still left out, so put it before:
+  SECURITY.md, under *Hardening checklist*, has the order.
 
 ### Fixed
 
@@ -58,15 +59,17 @@ follows [Semantic Versioning](https://semver.org/).
   A long text that an object gives counts as items of the context too, one for each 800
   bytes, so such texts take 8 MB at most. Where they do not fit, they are cut at 10,000
   characters, as a formatter does by default.
-- `SanitizationProcessor` passes on the first 10,001 items of a longer array, and an object
-  with more fields as an array of as many when you give it names. `ExceptionProcessor` keeps
-  as many fields of the context, and the exception. A record has 10,000 items, so it stays
-  the same, except that a placeholder of `interpolate` is not filled from a later field of the
-  context. A handler of yours got all of them. The README names it under *Compatibility*, and
-  says what to do when the context itself is what a client sent.
+- `SanitizationProcessor` passes on the first 10,003 items of a longer array, the context
+  included, and an object with more fields as an array of as many when you give it names.
+  `ExceptionProcessor` keeps as many fields of the context, and both keep the exception. A
+  record has 10,000 items, so it stays the same, except that a placeholder of `interpolate` is
+  not filled from a later field of the context. A handler of yours got all of them. The README
+  names it under *Compatibility*, and says what to do when the context itself is what a client
+  sent.
 - `Escaper` no longer copies a text to check its UTF-8. `JsonFormatter` and `LineFormatter`
-  take at least a third less memory while they write a long record, and a log call through the
-  channel of the README runs 15% fewer instructions than in 5.3.0, or 18% fewer with the JIT.
+  take less memory while they write a long record, about a third less for plain text in the
+  context, and a log call through the channel of the README runs 15% fewer instructions than in
+  5.3.0, or 18% fewer with the JIT.
 - An entry that a buffer would hold, with an object that cannot be read, is reported to
   `onFailure` in the log call, with the cause, instead of when the buffer writes. One that
   makes the buffer write is reported as not written, without the cause, as in 5.3.0.

@@ -413,6 +413,29 @@ final class ContextNormalizerTest extends TestCase
         }
     }
 
+    /** A record never leaves out a field without saying so, also when the limit falls on the exception, which is written anyway. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theFieldAfterTheExceptionHasTheMarkWhenTheLimitFallsOnIt(): void
+    {
+        $failed = ['exception' => new \RuntimeException('Card declined')];
+        $written = new ContextNormalizer()->normalize($failed);
+        self::assertIsArray($written);
+        $list = ['list' => range(1, 9_999)];
+        $class = ['__class' => 'stdClass'];
+
+        $contexts = [
+            'fields follow it' => [$list + $failed + ['id' => 7, 'ip' => 'x'], $list + $written + ['id' => '[max items reached]']],
+            'none follows it' => [$list + $failed, $list + $written],
+            'only the class follows it' => [$list + $failed + $class, $class + $list + $written],
+            'the limit falls on the field before it' => [['list' => range(1, 9_998), 'a' => 1, 'b' => 2] + $failed + ['id' => 7], ['list' => range(1, 9_998), 'a' => 1, 'b' => '[max items reached]'] + $written],
+        ];
+
+        foreach ($contexts as $name => [$context, $expected]) {
+            self::assertSame($expected, new ContextNormalizer()->normalize($context), $name);
+        }
+    }
+
     #[Test]
     #[Group('fail-closed')]
     public function theExceptionOfAnEntryHasTenThousandItemsToo(): void

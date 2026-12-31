@@ -33,7 +33,7 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * objects nested deeper than 32 levels are replaced whole, and so are those
  * after the first 10,000 items of the context or of the extra fields, which
  * counts the elements and properties of every level. Of a longer array only
- * the first 10,001 items go on: a record has 10,000. An object that has more
+ * the first 10,003 items go on: a record has 10,000. An object that has more
  * fields goes on as an array of as many, where this processor reads objects.
  * The exception of the entry always goes on, with 10,000 items of its own.
  *

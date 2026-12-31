@@ -137,6 +137,21 @@ final class LogEntryTest extends TestCase
     }
 
     #[Test]
+    public function anObjectGivesItsTextOnceForAllItsPlaceholders(): void
+    {
+        $body = new class implements \Stringable {
+            private int $read = 0;
+
+            public function __toString(): string
+            {
+                return 'read ' . ++$this->read;
+            }
+        };
+
+        self::assertSame('read 1 and read 1', Entries::at(message: '{body} and {body}', context: ['body' => $body])->interpolatedMessage());
+    }
+
+    #[Test]
     #[Group('fail-closed')]
     public function aValueIsCutInTheMessageAsInTheContext(): void
     {

@@ -130,6 +130,10 @@ suite: `kcode test --group=fail-closed`, which `composer security` runs too.
 - Put `SanitizationProcessor` on every channel that may receive request
   or response data, and add your own sensitive field names.
 - Mark sensitive properties of objects you log with `#[SensitiveField]`.
+- Log what a client sent under a key of its own, after your own fields:
+  `['id' => $id, 'exception' => $e, 'body' => $body]`. As the context itself it can
+  take the names that you use, `exception` among them. Before your fields, a long one
+  keeps them out of the record, all but the exception.
 - Pass `onFailure` and count lost entries.
 - Give each `RotatingFileHandler` a directory or a base name that no other
   program or logger uses: it deletes old files by their name.

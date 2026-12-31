@@ -105,6 +105,7 @@ final readonly class ContextReader
 
     /**
      * What failed is in the record, however long the body is that a client sent: the exception has items of its own.
+     * A field that is left out is still announced by the mark.
      *
      * @param array<array-key, mixed> $data   what was read of the fields before the limit
      * @param array<array-key, mixed> $fields
@@ -115,6 +116,12 @@ final readonly class ContextReader
     {
         if (!isset($fields['exception'])) {
             return $data;
+        }
+
+        // Where the exception was the first item over the limit, the mark goes to the field after it.
+        if (array_key_last($data) === 'exception') {
+            $next = array_find_key($fields, static fn(mixed $field, int|string $name): bool => !array_key_exists($name, $data));
+            $data += $next === null ? [] : [$next => self::CUT];
         }
 
         $visiting = [];
@@ -195,8 +202,8 @@ final readonly class ContextReader
         // The data of an object that a processor or a buffer read: its class is no item and has no level, as in properties().
         if (isset($items['__class']) && is_string($items['__class']) && class_exists($items['__class'], autoload: false)) {
             $normalized['__class'] = $items['__class'];
-            // Without the class, these are one more than can be written: unset() alone would copy an array of any length.
-            $items = array_slice(array: $items, offset: 0, length: self::MAX_ITEMS + 2, preserve_keys: true);
+            // Cut first: unset() alone would copy an array of any length.
+            $items = ContextStart::ofArray($items);
             unset($items['__class']);
         }
 

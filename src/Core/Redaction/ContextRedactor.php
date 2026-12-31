@@ -37,7 +37,7 @@ use UnitEnum;
  * properties of every level, with those of data written again counted
  * again; later ones are replaced whole, unread. Without this limit the work
  * would grow with the paths through the values, which has no practical end.
- * An array or an object with more items is cut after 10,001 of them, so what
+ * An array or an object with more items is cut after 10,003 of them, so what
  * it takes to redact an entry does not grow with the body of a request.
  *
  * Preconditions: one instance per entry; it remembers the objects it saw.

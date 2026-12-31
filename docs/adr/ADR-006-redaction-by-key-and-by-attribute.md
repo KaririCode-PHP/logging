@@ -105,9 +105,11 @@ formatter had PHP make an object of reflection for each field. An application th
 logged the body of a request could therefore lose the process: with 5.3.0 and the
 limit of 128 MB, a body of 1.1 MB was enough.
 
-- An array with more items is cut after 10,001 of them, before anything else reads
-  it. One more than a record has stays, because the formatter writes
-  `[max items reached]` in its place.
+- An array with more items is cut after 10,003 of them, before anything else reads
+  it. Three more than a record has stay: one because the formatter writes
+  `[max items reached]` in its place, and two because the exception of an entry and the
+  class of an object are no items. A record would leave out the next field without a
+  word otherwise.
 - The fields of a `stdClass` are read one by one, without reflection, up to the same
   number. `json_decode()` makes such objects, with as many fields as a client sends.
   An object of another class is still read by reflection, because its author chose the
@@ -123,7 +125,8 @@ limit of 128 MB, a body of 1.1 MB was enough.
   few, in the redaction and in the formatters. In 5.3.0, a body of 10,000 items before
   it took its place: the samplers did not find the exception by which they keep an
   entry, and the record did not say what failed. A client could hide its own failed
-  request that way (CWE-223).
+  request that way (CWE-223). Where the limit falls on the exception, the field after it
+  has the mark.
 - `LogEntry::interpolatedMessage()` looks up the values that the message names. It
   fills the first 100 placeholders that have one, with up to 10,000 characters of each.
   An error message can hold text of a client, such as the name of an unknown field, and
@@ -135,7 +138,7 @@ memory of the process, and as much for one with ten times as many. The worst bod
 was tried has 20,000 fields at each of 40 levels, once under `exception` and once beside
 it: decoded, it takes 286 MB, and a log call adds 65 MB. A record has 10,000 items, so it
 stays the same, except that the exception is always in it, and that a placeholder is not
-filled from a field that was cut. A handler of an application gets no more than 10,001
+filled from a field that was cut. A handler of an application gets no more than 10,003
 items of one array, which the README names under *Compatibility*.
 
 | Alternative | Why not |

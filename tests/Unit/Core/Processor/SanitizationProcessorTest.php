@@ -404,7 +404,7 @@ final class SanitizationProcessorTest extends TestCase
     {
         $entry = new SanitizationProcessor()->process(Entries::at(context: ['list' => range(1, 12_000), 'id' => 7, 'password' => 'p']));
 
-        self::assertSame(['list' => range(1, 10_001), 'id' => 7, 'password' => '***'], $entry->context);
+        self::assertSame(['list' => range(1, 10_003), 'id' => 7, 'password' => '***'], $entry->context);
     }
 
     /** A sampler and a formatter find the exception of an entry whatever a client sent beside it, and no secret in it. */
@@ -414,8 +414,8 @@ final class SanitizationProcessorTest extends TestCase
     {
         $structure = ['class' => 'x', 'message' => 'y', 'trace' => ['#0 f'], 'token' => 't', 'previous' => ['iban' => 'DE89', 'trace' => []]];
         $redacted = ['class' => 'x', 'message' => 'y', 'trace' => ['#0 f'], 'token' => '***', 'previous' => ['iban' => '***', 'trace' => []]];
-        $form = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 10_002)), range(1, 10_002));
-        $first = array_slice(array: $form, offset: 0, length: 10_001);
+        $form = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 10_004)), range(1, 10_004));
+        $first = array_slice(array: $form, offset: 0, length: 10_003);
         $processor = new SanitizationProcessor(['iban']);
 
         self::assertSame(['list' => range(1, 9_999), 'exception' => $redacted], $processor->process(Entries::at(context: ['list' => range(1, 9_999), 'exception' => $structure]))->context);
@@ -433,12 +433,13 @@ final class SanitizationProcessorTest extends TestCase
     {
         $fields = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 10_000)), range(1, 10_000));
         $kept = (object) $fields;
-        $cut = (object) ($fields + ['name' => 'Ana', 'iban' => 'DE89']);
+        $first = $fields + ['name' => 'Ana', 'age' => 7, 'city' => 'Recife'];
+        $cut = (object) ($first + ['iban' => 'DE89']);
 
         $entry = new SanitizationProcessor(['iban'])->process(Entries::at(context: ['kept' => $kept], extra: ['cut' => $cut]));
 
         self::assertSame(['kept' => $kept], $entry->context, 'ten thousand fields are read');
-        self::assertSame(['cut' => ['__class' => 'stdClass'] + $fields + ['name' => 'Ana']], $entry->extra);
+        self::assertSame(['cut' => ['__class' => 'stdClass'] + $first], $entry->extra);
     }
 
     /** @return iterable<string, array{int}> */
@@ -455,7 +456,10 @@ final class SanitizationProcessorTest extends TestCase
     {
         $fields = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, $length)), range(1, $length));
 
-        foreach ([['list' => range(1, $length), 'id' => 7], ['object' => (object) $fields, 'id' => 7], $fields] as $context) {
+        // Neither the class nor the exception is one of the ten thousand items.
+        $form = ['__class' => 'stdClass'] + $fields + ['exception' => new \RuntimeException('Card declined'), 'id' => 7, 'ip' => '203.0.113.9'];
+
+        foreach ([['list' => range(1, $length), 'id' => 7], ['object' => (object) $fields, 'id' => 7], $fields, $form] as $context) {
             $entry = Entries::at(context: $context);
 
             self::assertSame(new JsonFormatter()->format($entry), new JsonFormatter()->format(new SanitizationProcessor(['iban'])->process($entry)));

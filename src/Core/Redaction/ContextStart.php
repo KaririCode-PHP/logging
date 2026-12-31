@@ -16,8 +16,10 @@ use stdClass;
  * request chooses how many items it has. A copy of all of them, or an
  * object of reflection for each, can take the memory of the process.
  *
- * ContextNormalizer writes 10,000 items of a value. One more stays here,
- * because it writes `[max items reached]` in the place of that one.
+ * ContextNormalizer writes 10,000 items of a value. Three more stay here:
+ * one because it writes `[max items reached]` in the place of the next one,
+ * and two because the exception of an entry and the class of an object are
+ * no items.
  *
  * Preconditions: none.
  *
@@ -25,7 +27,7 @@ use stdClass;
  *
  * Side effects: none.
  *
- * Example: `count(ContextStart::ofArray(range(1, 20_000)))` is 10,001.
+ * Example: `count(ContextStart::ofArray(range(1, 20_000)))` is 10,003.
  *
  * References: ADR-006; CWE-770.
  *
@@ -35,7 +37,7 @@ use stdClass;
  */
 final class ContextStart
 {
-    private const int ITEMS = 10_001;
+    private const int ITEMS = 10_003;
 
     /**
      * @template TKey of array-key

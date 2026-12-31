@@ -169,6 +169,7 @@ final class HeldEntriesTest extends TestCase
         yield 'an object that builds a long text, at many places' => [['rows' => array_fill(0, 30, new Text(1_000_000)), 'last' => 'x'], false];
 
         yield 'an exception whose frames do not fit any more' => [['rows' => self::rows(4_998), 'exception' => $failed->error], false];
+        yield 'an exception where the limit falls' => [['list' => range(1, 9_999), 'exception' => $failed->error, 'id' => 7, 'ip' => 'x'], true];
         yield 'an exception after more items than the limit' => [['list' => range(1, 10_000), 'exception' => $failed->error], true];
         yield 'an exception after more fields than the limit' => [range(1, 10_001) + ['exception' => $failed->error], true];
     }

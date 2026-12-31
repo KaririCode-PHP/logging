@@ -54,8 +54,8 @@ final class ProcessorsTest extends TestCase
         self::assertIsArray($first['exception']);
         self::assertSame('Payment failed', $first['exception']['message']);
         self::assertSame($first['exception'], $last['exception']);
-        self::assertCount(10_001, $first, 'as many items as a record has, and the first one past them');
-        self::assertSame('k10001', array_key_last(array_diff_key($last, ['exception' => 0])));
+        self::assertSame('k10002', array_key_last($first), 'the exception and more others than a record has');
+        self::assertSame('k10003', array_key_last(array_diff_key($last, ['exception' => 0])));
         self::assertSame('exception', array_key_last($last), 'the exception is never the one that is left out');
     }
 

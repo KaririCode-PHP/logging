@@ -21,7 +21,7 @@ use Throwable;
  * class, message, code, file, line, at most `maxTraceDepth` frames, and
  * the chain of previous exceptions up to `maxPreviousDepth` when
  * `includePrevious` is on. Entries without an exception pass unchanged. Of a
- * context with more than 10,001 fields, the first ones and the exception
+ * context with more than 10,003 fields, the first ones and the exception
  * stay: a record has 10,000 items.
  *
  * Preconditions: `maxTraceDepth` and `maxPreviousDepth` are 0 or more;
