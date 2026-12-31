@@ -106,6 +106,15 @@ final class LogEntryTest extends TestCase
         self::assertSame('ana paid 10 (1.5) for order #42: 1// {list} {missing}', $entry->interpolatedMessage());
     }
 
+    /** PHP 8.5 warns when it casts NAN, and an error handler that throws would then lose the entry. */
+    #[Test]
+    public function numbersThatAreNotFiniteFillTheirPlaceholdersWithoutAWarning(): void
+    {
+        $entry = Entries::at(message: '{ratio} {highest} {lowest}', context: ['ratio' => \NAN, 'highest' => \INF, 'lowest' => -\INF]);
+
+        self::assertSame('NAN INF -INF', $entry->interpolatedMessage());
+    }
+
     #[Test]
     public function aMessageWithoutContextIsReturnedAsIs(): void
     {

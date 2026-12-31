@@ -150,7 +150,8 @@ final readonly class LogEntry
         /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($this->context as $key => $value) {
             if ($value === null || is_scalar($value) || $value instanceof Stringable) {
-                $replacements['{' . $key . '}'] = (string) $value;
+                // PHP 8.5 warns when it casts NAN; this is the text the cast gives.
+                $replacements['{' . $key . '}'] = is_float($value) && is_nan($value) ? 'NAN' : (string) $value;
             }
         }
 

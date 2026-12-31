@@ -19,6 +19,9 @@ follows [Semantic Versioning](https://semver.org/).
 - A formatter writes the class of an object that `SanitizationProcessor` replaced by its
   data also at the last level of `maxDepth`, and no longer counts it as an item. Before, it
   wrote `[max depth reached]` in place of the class.
+- `LogEntry::interpolatedMessage()` fills a placeholder with `NAN` without the warning that
+  PHP 8.5 gives for the cast. Before, an application whose error handler turns warnings into
+  exceptions lost the entry in a `LineFormatter` with `interpolate`.
 
 ### Changed
 

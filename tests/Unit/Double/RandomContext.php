@@ -101,7 +101,7 @@ final class RandomContext
             0 => null,
             1 => true,
             2 => $this->random->getInt(-9, 9),
-            3 => [1.5, \INF, -\INF][$this->random->getInt(0, 2)],
+            3 => [1.5, \INF, -\INF, \NAN][$this->random->getInt(0, 3)],
             4 => str_repeat('é', $this->random->getInt(0, 40)),
             5 => str_repeat('x', $this->random->getInt(9_990, 10_020)),
             6 => "bad \xB1 utf8\nnext \u{202E} line",
