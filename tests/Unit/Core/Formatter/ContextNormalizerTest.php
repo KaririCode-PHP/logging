@@ -358,6 +358,10 @@ final class ContextNormalizerTest extends TestCase
 
         $object = (object) ['a' => 1, 'list' => $list, 'cut' => 'x', 'dropped' => 'y'];
         self::assertSame(['__class' => 'stdClass', 'a' => 1, 'list' => $list, 'cut' => '[max items reached]'], new ContextNormalizer()->normalize($object));
+
+        $list = range(1, 9_997);
+        $normalized = new ContextNormalizer()->normalize(['list' => $list, 'customer' => new Customer(name: 'Ana', taxId: 'x', card: 'y')]);
+        self::assertSame(['list' => $list, 'customer' => ['__class' => Customer::class, 'referrer' => null, 'name' => '[max items reached]']], $normalized);
     }
 
     /** A client can send such a map, with the name of a class that the application has loaded. */
