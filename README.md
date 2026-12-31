@@ -292,7 +292,7 @@ final class Customer
 | `StreamHandler` | formats entries at or above its level and writes them to a sink |
 | `RotatingFileHandler` | `<base>-<date>.log`, a new file per day (`RotationPolicy`), keeps `maxFiles` of them and deletes the oldest files of that name pattern, so use a directory or a base name of its own |
 | `FilterHandler` | passes a band of levels |
-| `BufferedHandler` | writes in batches, at once on an error (with the entries before it), on close and on destruction; each record says what was true in the log call |
+| `BufferedHandler` | writes in batches of `bufferSize` entries, or fewer once they take about 8 MB, at once on an error (with the entries before it), on close and on destruction; each record says what was true in the log call |
 | `FallbackHandler` | a second destination when the first loses the entry |
 | `NullHandler` | accepts and discards |
 
@@ -410,8 +410,8 @@ trace instead of an invented one.
 - A channel built in code redacts only when you give it a `SanitizationProcessor`; one built from configuration always does ([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
 - Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
 - Rotation knows its files by name, `<base>-<date>.log` in its own date format. It deletes no file with another name, but it cannot tell who wrote a file of that name: those of another program are counted and deleted like its own. Give each rotating handler a directory or a base name that nothing else uses ([ADR-010](docs/adr/ADR-010-rotation-knows-its-files-by-name.md)). It follows the date, never the size of the file.
-- Unbuffered writes happen in the log call; a buffered flush also writes synchronously. A collector that does not answer can hold the writing call for up to the `timeout` of `SocketSink`, and a write that succeeds does not prove that the record arrived: over UDP nothing tells, and over TCP the first record after the collector closed the connection is lost without a report.
-- `BufferedHandler` holds entries in memory: a process that is killed loses them, without a report. It holds the data of the log call, up to 32 levels and 10,000 items per context or extra field map (falling back to nine levels when the item limit is exceeded), so later changes to objects and arrays are not reflected in the held data; a handler of yours that keeps entries by itself has to copy them ([ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)). Inside a wrapping handler of your own, a failed batch reaches the failure callback once, with the entry that caused the write.
+- An unbuffered write happens in the log call, and a buffer writes its whole batch in one call: the log call that fills it or that brings an error, `close()`, or its destructor. A collector that does not answer can hold that call for up to the `timeout` of `SocketSink` for each record: with the defaults, a batch of 50 can wait 50 times 5 seconds. A write that succeeds does not prove that the record arrived: over UDP nothing tells, and over TCP the first record after the collector closed the connection is lost without a report.
+- `BufferedHandler` holds entries in memory: a process that is killed, or that runs out of memory, loses them without a report. Each one is a copy of the data of the log call, up to 32 levels and 10,000 items of the context, or nine levels where there are more items, and as many of the extra fields. The buffer writes once its entries take about 8 MB, also when it is not full. What you change in your objects and arrays before the write is not written; a handler of yours that keeps entries by itself has to copy them ([ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)). An exception is not copied: a message that its class changes before the write is written as changed, and the arrays and objects that it holds do not count towards the 8 MB. Inside a wrapping handler of your own, a batch that fails in a log call reaches the failure callback once, with the entry that caused the write, and one that fails in `close()` or the destructor does not reach it.
 - A `BufferedHandler` belongs around a `FallbackHandler`, not inside it: the entries that a buffer inside held and lost reach the failure callback, not the fallback.
 - Samplers count and choose within one process: with ten workers, `AdaptiveSampler` allows ten times its target.
 - There is no HTTP, chat, database or syslog-format destination: a collector does that work, or a `Handler` of yours.
@@ -464,7 +464,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.12.0 §32.3). The 10 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.12.0 §32.3). The 11 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 5.3.0 makes five exceptions. The first three are for security, and the others correct wrong results:
 
@@ -478,7 +478,7 @@ They did not wait for 6.0, because until then one log entry could take the memor
 
 5.4.0 makes one more, for security and to correct a wrong result:
 
-- A handler of yours behind a `BufferedHandler` gets data in place of the objects of an entry: their text, or an array of their redacted public properties with the class under `__class`. Exceptions, enums and dates stay what they are. In 5.3.0 it got the objects, with all that the application had changed in them since the log call and no redaction had seen. If it needs something else of an object, let a processor put that into the context ([ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)).
+- Behind a `BufferedHandler`, data takes the place of the objects of an entry: their text, cut at 10,000 characters where it is too long for the copy, or an array of their redacted public properties with the class under `__class`; a resource becomes a text such as `resource(stream)`. Exceptions, enums and dates stay what they are. A handler of yours gets this data, with at most 10,000 items of the context and as many of the extra fields, and so does your `onFailure` callback for an entry that the buffer held and lost. In 5.3.0 both got the objects, with all that the application had changed in them since the log call and no redaction had seen. If one of them needs something else of an object, let a processor put that into the context. A callback has to take the array as well: what it throws is ignored, so a method call on the array would hide the loss ([ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)).
 
 ## Upgrading
 
@@ -507,7 +507,7 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 
 ## Documentation
 
-- [SPEC-001: KaririCode\Logging 4.0](docs/spec/SPEC-001-logging.md)
+- [SPEC-001: KaririCode\Logging 5.x](docs/spec/SPEC-001-logging.md)
 - [Architecture decision records](docs/adr) (11)
 - [QD-V4120-COMPLIANCE: kariricode/logging 5.4.0](docs/quality/QD-V4120-COMPLIANCE.md)
 - [QD-V4110-COMPLIANCE: kariricode/logging 5.3.0](docs/quality/QD-V4110-COMPLIANCE.md)

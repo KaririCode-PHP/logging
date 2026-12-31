@@ -47,6 +47,25 @@ final class LostEntriesTest extends TestCase
         );
     }
 
+    /** The entry that brings the buffer to its size is held like the others, so its loss is reported by the target too. */
+    #[Test]
+    public function aBatchWrittenForItsSizeReportsEachOfItsEntries(): void
+    {
+        $large = ['body' => str_repeat('x', 4_000_000)];
+        $meter = new ObservabilityBridge(new BufferedHandler(target: $this->losing('one', 'two', 'four'), bufferSize: 10));
+        $logger = $this->logger($meter);
+
+        $logger->info('one', $large);
+        self::assertSame([], $this->lost);
+        $logger->info('two', $large);
+        self::assertSame(['one', 'two'], array_column($this->lost, 0));
+        $logger->info('three', $large);
+        $logger->info('four', $large);
+
+        self::assertSame(['one', 'two', 'four'], array_column($this->lost, 0));
+        self::assertSame([4, 1, 3], self::figures($meter));
+    }
+
     #[Test]
     public function onlyTheLostEntriesOfABatchAreReported(): void
     {

@@ -20,6 +20,7 @@ use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\RandomContext;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use KaririCode\Logging\Tests\Unit\Double\RecordingSink;
+use KaririCode\Logging\Tests\Unit\Double\Text;
 use KaririCode\Logging\Tests\Unit\Double\Unreadable;
 use KaririCode\Logging\ValueObject\LogEntry;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -165,6 +166,7 @@ final class HeldEntriesTest extends TestCase
 
         yield 'fewer items than the limit without the fields of the exceptions in objects' => [['rows' => array_fill(0, $fit, $failed)], false];
         yield 'more items than the limit in objects that hold an exception' => [['rows' => array_fill(0, $fit + 1, $failed), 'last' => 'x'], true];
+        yield 'an object that builds a long text, at many places' => [['rows' => array_fill(0, 30, new Text(1_000_000)), 'last' => 'x'], false];
     }
 
     /** @param array<string, mixed> $context */

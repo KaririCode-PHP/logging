@@ -22,12 +22,17 @@ use UnitEnum;
 /**
  * Reads a value of any type as the data of a record, by the rules that
  * ContextNormalizer states. A formatter and a buffer read through this one
- * class, so they count the same items and leave out the same ones.
+ * class, so with the same limits they count the same items and leave out
+ * the same ones.
  *
  * With `deferred`, the record is written later, by a formatter that reads
- * the data again. What nothing can change then stays the value it is, also
- * inside an object: an exception, an enum, a number or a text. A date is
- * copied (ADR-011).
+ * the data again. An enum, a number or a text cannot change until then, so
+ * it stays the value it is, also inside an object. An exception stays too,
+ * so that a handler still finds it. A date is copied (ADR-011).
+ *
+ * An object can build a long text again at each place that refers to it.
+ * With `whole`, such a text is kept whole while those of the value take no
+ * more than 8 MB together, and is cut at `maxStringLength` otherwise.
  *
  * Preconditions: `maxDepth` and `maxStringLength` are at least 1.
  *
@@ -52,12 +57,16 @@ final readonly class ContextReader
     /** In place of the first item over the limit; the rest of its array or object is left out. */
     private const string CUT = '[max items reached]';
 
+    /** A text that is kept whole takes one of the items for each 800 bytes, so all of them together take 8 MB at most. */
+    private const int BYTES_PER_ITEM = 800;
+
     private SensitiveNames $sensitive;
 
     public function __construct(
         private int $maxDepth,
         private int $maxStringLength,
         private bool $deferred = false,
+        private bool $whole = false,
     ) {
         $this->sensitive = new SensitiveNames();
     }
@@ -195,7 +204,7 @@ final readonly class ContextReader
             $value instanceof DateTimeInterface => $value->format(DateTimeInterface::RFC3339_EXTENDED),
             $value instanceof BackedEnum => $value->value,
             $value instanceof UnitEnum => $value->name,
-            $value instanceof Stringable => $this->truncate((string) $value),
+            $value instanceof Stringable => $this->text((string) $value, $left),
             $value instanceof Closure => 'Closure',
             default => $this->properties(value: $value, depth: $depth, visiting: $visiting, left: $left),
         };
@@ -288,6 +297,20 @@ final readonly class ContextReader
         }
 
         return $frames;
+    }
+
+    /** What is written, or held, of the text that an object gave. */
+    private function text(string $text, int &$left): string
+    {
+        $items = $this->whole ? intdiv(strlen($text), self::BYTES_PER_ITEM) : PHP_INT_MAX;
+
+        if ($items > $left) {
+            return $this->truncate($text);
+        }
+
+        $left -= $items;
+
+        return $text;
     }
 
     private function truncate(string $text): string

@@ -28,10 +28,18 @@ follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - A handler of yours behind a `BufferedHandler` gets an array of public data, with the
-  class under `__class`, or a text in place of each object. Exceptions, enums and dates
-  stay what they are. The README names it under *Compatibility*.
-- An entry with an object that cannot be read is reported to `onFailure` in the log call,
-  with the cause, instead of when the buffer writes.
+  class under `__class`, or a text in place of each object and resource, and at most
+  10,000 items of the context and of the extra fields. `onFailure` gets the same data for
+  an entry that the buffer held and lost. Exceptions, enums and dates stay what they are.
+  The README names it under *Compatibility*.
+- `BufferedHandler` also writes once its entries take about 8 MB together. Each one takes
+  memory of its own now, so fifty large ones could end the process and be lost (CWE-770).
+  A long text that an object gives counts as items of the context too, one for each 800
+  bytes, so such texts take 8 MB at most. Where they do not fit, they are cut at 10,000
+  characters, as a formatter does by default.
+- An entry that a buffer would hold, with an object that cannot be read, is reported to
+  `onFailure` in the log call, with the cause, instead of when the buffer writes. One that
+  makes the buffer write is reported as not written, without the cause, as in 5.3.0.
 - The package declares KaririCode Specification 4.12.0 (`extra.kariricode.spec`), and its
   quality record is [QD-V4120-COMPLIANCE](docs/quality/QD-V4120-COMPLIANCE.md).
 
@@ -41,9 +49,15 @@ follows [Semantic Versioning](https://semver.org/).
   out, hides or reports in another way than 5.2.0 as exceptions to the compatibility
   promise: contexts of more than 10,000 items, sensitive names inside objects, keys that
   become the same in logfmt, and the entries that a buffer loses.
-- SPEC-001 calls ARFA level 1 by its name in the standard, Core.
+- The README says that a collector that does not answer can hold a batch for the `timeout`
+  of `SocketSink` once per record, and that a handler of yours around a buffer hides the
+  losses of `close()` and of the destructor.
+- SPEC-001 calls ARFA level 1 by its name in the standard, Core, names the contracts by
+  their namespace, says how the package meets principle P4, and counts the test files as
+  they are.
 - The docblocks, SPEC-001, ADR-001 and ADR-007 give the principles of ARFA 1.3 their own
-  numbers: P1 for immutable state and P2 for composition, instead of P2 and P3.
+  numbers: P1 for immutable state and P2 for composition, instead of P2 and P3. Coded
+  failures are a rule of the Specification (§8.4), not principle P5.
 - SECURITY.md says why each runtime dependency is needed, that both locks are committed,
   that the release has the SBOM and that each release is a signed tag.
 

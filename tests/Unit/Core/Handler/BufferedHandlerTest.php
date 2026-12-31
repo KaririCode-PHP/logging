@@ -5,13 +5,20 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Tests\Unit\Core\Handler;
 
 use KaririCode\Logging\Contract\Handler;
+use KaririCode\Logging\Core\Formatter\ContextNormalizer;
+use KaririCode\Logging\Core\Formatter\JsonFormatter;
+use KaririCode\Logging\Core\Handler\BufferedHandler;
+use KaririCode\Logging\Core\Handler\StreamHandler;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Exception\LogCode;
-use KaririCode\Logging\Core\Handler\BufferedHandler;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
+use KaririCode\Logging\Tests\Unit\Double\RecordingSink;
+use KaririCode\Logging\Tests\Unit\Double\Text;
 use KaririCode\Logging\ValueObject\LogEntry;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -105,12 +112,72 @@ final class BufferedHandlerTest extends TestCase
         self::assertCount(0, $buffered);
     }
 
+    /** @return iterable<string, array{\Closure(): array<string, mixed>}> */
+    public static function largeContexts(): iterable
+    {
+        $body = '{"items":[' . implode(',', array_fill(0, 9_900, '{}')) . ']}';
+
+        yield 'a request of 30 KB with many objects' => [static fn(): array => ['request' => json_decode($body)]];
+        yield 'an object that builds a long text' => [static fn(): array => ['message' => new Text(4_000_000)]];
+        yield 'an object that builds a long text, at many places' => [static fn(): array => ['steps' => array_fill(0, 40, new Text(1_000_000))]];
+        yield 'a long text of its own in each entry' => [static fn(): array => ['body' => str_repeat('x', 4_000_000)]];
+        yield 'an exception with a long message' => [static fn(): array => ['exception' => new \RuntimeException(str_repeat('x', 4_000_000))]];
+    }
+
+    /**
+     * A held entry takes memory of its own, so a buffer of large ones could end the process and lose them all (CWE-770).
+     *
+     * @param \Closure(): array<string, mixed> $context
+     */
+    #[DataProvider('largeContexts')]
+    #[Test]
+    #[Group('fail-closed')]
+    public function largeEntriesAreWrittenBeforeTheyTakeTheMemoryOfTheProcess(\Closure $context): void
+    {
+        $sink = new RecordingSink();
+        $short = new JsonFormatter(new ContextNormalizer(maxDepth: 1, maxStringLength: 10));
+        $buffered = new BufferedHandler(target: new StreamHandler($sink, $short), bufferSize: 1_000);
+        $before = memory_get_usage();
+        memory_reset_peak_usage();
+
+        foreach (range(1, 12) as $ignored) {
+            self::assertTrue($buffered->handle(Entries::at(context: $context())));
+        }
+
+        $buffered->close();
+        self::assertLessThan(24_000_000, memory_get_peak_usage() - $before);
+        self::assertCount(12, $sink->writes);
+    }
+
+    #[Test]
+    public function entriesThatTakeEightMegabytesTogetherAreWritten(): void
+    {
+        $target = new RecordingHandler();
+        $buffered = new BufferedHandler(target: $target, bufferSize: 1_000);
+        // An entry takes 800 bytes and its message.
+        $half = Entries::at(message: str_repeat('x', 3_999_200));
+        $less = Entries::at(message: str_repeat('x', 3_999_199));
+
+        self::assertTrue($buffered->handle($half));
+        self::assertTrue($buffered->handle($less));
+        self::assertCount(2, $buffered);
+        self::assertTrue($buffered->flush());
+
+        self::assertTrue($buffered->handle($half));
+        self::assertCount(1, $buffered, 'a flush starts the count again');
+        self::assertTrue($buffered->handle($half));
+        self::assertCount(0, $buffered);
+        self::assertCount(4, $target->entries);
+    }
+
     #[Test]
     public function aFlushTriggeredByAnEntryReportsItsResult(): void
     {
         $buffered = new BufferedHandler(target: new RecordingHandler(result: false), bufferSize: 1);
+        $large = new BufferedHandler(target: new RecordingHandler(result: false), bufferSize: 10);
 
         self::assertFalse($buffered->handle(Entries::at()));
+        self::assertFalse($large->handle(Entries::at(message: str_repeat('x', 8_000_000))));
     }
 
     #[Test]
