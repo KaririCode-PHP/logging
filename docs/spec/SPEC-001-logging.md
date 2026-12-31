@@ -18,7 +18,7 @@ src/
 ├── Attribute/     SensitiveField
 ├── Contract/      7 interfaces: Formatter, Handler, Processor, Sampler, Sink, ChannelRegistry, LoggerFactory
 ├── Core/          ChannelLogger, Logger, ChannelRegistry, LoggerFactory, NullLogger
-│   ├── Formatter/ JsonFormatter, LineFormatter, LogfmtFormatter, ContextNormalizer; Escaper and StackFrame (internal)
+│   ├── Formatter/ JsonFormatter, LineFormatter, LogfmtFormatter, ContextNormalizer; ContextReader, Escaper and StackFrame (internal)
 │   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler; DeferredHandler, Delivery and EntryCopier (internal)
 │   ├── Processor/ TraceContext, Timestamp, Host, Memory, Exception, Sanitization
 │   ├── Redaction/ SensitiveNames, ContextRedactor (internal)
@@ -185,7 +185,7 @@ value are deprecated until 6.0.0.
 | src/Core | 5 |
 | src/Enum | 1 |
 | src/Exception | 6 |
-| src/Core/Formatter | 6 |
+| src/Core/Formatter | 7 |
 | src/Core/Handler | 9 |
 | src/Core/Redaction | 2 |
 | src/Integration | 4 |

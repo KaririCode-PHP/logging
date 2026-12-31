@@ -153,6 +153,18 @@ final class HeldEntriesTest extends TestCase
         yield 'fewer items than the limit at nine levels, more at thirty-two' => [['user' => $users[0]], false];
         yield 'fewer items than the limit without the classes of the objects' => [['rows' => self::rows(4_900)], false];
         yield 'more items than the limit' => [['rows' => self::rows(5_100), 'last' => 'x'], true];
+
+        $redacted = ['__class' => \stdClass::class, 'token' => '***'];
+
+        yield 'fewer items than the limit without the classes of redacted objects' => [['rows' => array_fill(0, 4_999, $redacted)], false];
+        yield 'more items than the limit in redacted objects' => [['rows' => array_fill(0, 5_000, $redacted), 'last' => 'x'], true];
+
+        $failed = (object) ['id' => 1, 'error' => new \RuntimeException('Card declined')];
+        // Three items for the element and the two properties, and one for each frame.
+        $fit = intdiv(9_999, 3 + count($failed->error->getTrace()));
+
+        yield 'fewer items than the limit without the fields of the exceptions in objects' => [['rows' => array_fill(0, $fit, $failed)], false];
+        yield 'more items than the limit in objects that hold an exception' => [['rows' => array_fill(0, $fit + 1, $failed), 'last' => 'x'], true];
     }
 
     /** @param array<string, mixed> $context */

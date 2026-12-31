@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Logging\Core\Handler;
 
-use DateTimeInterface;
-use KaririCode\Logging\Core\Formatter\ContextNormalizer;
+use KaririCode\Logging\Core\Formatter\ContextReader;
 use KaririCode\Logging\ValueObject\LogEntry;
-use Throwable;
-use UnitEnum;
 
 // ── Handler: EntryCopier ─────────────────────────────────────────────
 // Copies the data of an entry, so that no later change reaches it.
@@ -24,7 +21,8 @@ use UnitEnum;
  * strings stay whole, exceptions and enums stay the objects they are, and a
  * date is a copy. Any other object becomes what ContextNormalizer writes for
  * it: its text, or its public properties, redacted, with its class under
- * `__class`. The formatter then writes the same record as in the log call.
+ * `__class`. Both read through ContextReader, so the formatter then writes
+ * the record of the log call.
  *
  * Preconditions: copyOf() throws what a property hook or a `__toString()` of
  * the entry throws, as a formatter does. Values nested deeper than 32 levels
@@ -49,18 +47,18 @@ final readonly class EntryCopier
     /** As deep as SanitizationProcessor reads: a formatter may be set to write more than its default. */
     private const int MAX_DEPTH = 32;
 
-    /** As many as ContextNormalizer writes of one value. */
-    private const int MAX_ITEMS = 10_000;
+    /** As deep as the formatters write by default. */
+    private const int USUAL_DEPTH = 9;
 
-    private ContextNormalizer $deep;
+    private ContextReader $deep;
 
-    private ContextNormalizer $usual;
+    private ContextReader $usual;
 
     public function __construct()
     {
         // Strings are not cut here: only the formatter knows how long it writes them.
-        $this->deep = new ContextNormalizer(maxDepth: self::MAX_DEPTH, maxStringLength: PHP_INT_MAX);
-        $this->usual = new ContextNormalizer(maxStringLength: PHP_INT_MAX);
+        $this->deep = new ContextReader(maxDepth: self::MAX_DEPTH, maxStringLength: PHP_INT_MAX, deferred: true);
+        $this->usual = new ContextReader(maxDepth: self::USUAL_DEPTH, maxStringLength: PHP_INT_MAX, deferred: true);
     }
 
     public function copyOf(LogEntry $entry): LogEntry
@@ -71,51 +69,13 @@ final readonly class EntryCopier
     /**
      * @param array<array-key, mixed> $fields
      *
-     * @return array<array-key, mixed>
+     * @return array<array-key, mixed> a new array: a copy of $fields would share its PHP references
      */
     private function fields(array $fields): array
     {
-        $left = self::MAX_ITEMS;
-        $held = $this->items(items: $fields, normalizer: $this->deep, depth: 0, left: $left);
-
-        if ($left >= 0) {
-            return $held;
-        }
+        [$held, $isCut] = $this->deep->fields($fields);
 
         // Levels that most formatters cut would take the place of items that they write.
-        $left = self::MAX_ITEMS;
-
-        return $this->items(items: $fields, normalizer: $this->usual, depth: 0, left: $left);
-    }
-
-    /**
-     * Counts as ContextNormalizer does, so both leave out the same items.
-     *
-     * @param array<array-key, mixed> $items
-     * @param int                     $left  the items the fields may still hold; below 0 when some were left out
-     *
-     * @return array<array-key, mixed> a new array: a copy of $items would share its PHP references
-     */
-    private function items(array $items, ContextNormalizer $normalizer, int $depth, int &$left): array
-    {
-        $held = [];
-
-        /** @var mixed $item Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
-        foreach ($items as $key => $item) {
-            if ($left-- <= 0) {
-                $held[$key] = '[max items reached]';
-
-                break;
-            }
-
-            $held[$key] = match (true) {
-                $item === null, is_scalar($item), $item instanceof Throwable, $item instanceof UnitEnum => $item,
-                $item instanceof DateTimeInterface => clone $item,
-                is_array($item) && $depth < $normalizer->maxDepth => $this->items(items: $item, normalizer: $normalizer, depth: $depth + 1, left: $left),
-                default => $normalizer->normalizeWithin(value: $item, depth: $depth + 1, left: $left),
-            };
-        }
-
-        return $held;
+        return $isCut ? $this->usual->fields($fields)[0] : $held;
     }
 }
