@@ -60,17 +60,32 @@ final class LargeBodyTest extends TestCase
         self::assertLessThan(self::BYTES, self::added(['exception' => new \RuntimeException('x')] + $array, [new ExceptionProcessor(), new SanitizationProcessor()], new StreamHandler(new NullSink(), new JsonFormatter())), 'the body is the context, with an exception');
     }
 
+    /** A message can name a field that the client sent, and the name can repeat a placeholder. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aMessageDoesNotRepeatALongValueAsOftenAsAClientAsks(): void
+    {
+        $body = ['name' => str_repeat('x', 20_000), str_repeat('{name}', 3_000) => 1];
+
+        self::assertLessThan(self::BYTES, self::added(
+            context: $body,
+            processors: [new SanitizationProcessor()],
+            handler: new StreamHandler(new NullSink(), new LineFormatter(interpolate: true)),
+            message: 'Unknown field ' . array_key_last($body),
+        ));
+    }
+
     /**
      * @param array<array-key, mixed> $context
      * @param list<Processor>         $processors
      */
-    private static function added(array $context, array $processors, Handler $handler): int
+    private static function added(array $context, array $processors, Handler $handler, string $message = 'Request {k1}'): int
     {
         $logger = new ChannelLogger(channel: 'app', handlers: [$handler], processors: $processors);
         $before = memory_get_usage();
         memory_reset_peak_usage();
 
-        $logger->info('Request {k1}', $context);
+        $logger->info($message, $context);
         $logger->close();
 
         return memory_get_peak_usage() - $before;

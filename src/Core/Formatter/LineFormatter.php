@@ -18,7 +18,8 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * with the context and the extra fields as JSON. Channel and message go
  * through Escaper, so a line break or a bidi control in a message cannot
  * end the line or forge the next one (ADR-005); `interpolate` fills the
- * message's PSR-3 placeholders from the context.
+ * message's PSR-3 placeholders from the context, the first 100 that have a
+ * value, with at most 10,000 characters of each.
  *
  * Preconditions: none.
  *

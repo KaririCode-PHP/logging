@@ -24,8 +24,9 @@ use Stringable;
  * The message keeps its PSR-3 placeholders ("User {id} logged in"):
  * structured formatters write message and context apart, and
  * interpolatedMessage() fills the placeholders for readers who want one
- * line of text. Context keys from the caller are kept as given; extra keys
- * belong to processors.
+ * line of text, up to a limit, because a message may hold what a client
+ * sent (CWE-770). Context keys from the caller are kept as given; extra
+ * keys belong to processors.
  *
  * Preconditions: none; the channel logger validates the channel name and
  * the formatters escape every field they write.
@@ -47,7 +48,7 @@ use Stringable;
  * assert($entry->extra === [] && $copy->extra === ['pid' => 311]);
  * ```
  *
- * References: PSR-3 §1.2 and §1.3; ADR-001, ADR-011; ARFA 1.3 P1 (immutable state).
+ * References: PSR-3 §1.2 and §1.3; ADR-001, ADR-006, ADR-011; ARFA 1.3 P1 (immutable state).
  *
  * @see https://www.php-fig.org/psr/psr-3/
  *
@@ -55,8 +56,14 @@ use Stringable;
  */
 final readonly class LogEntry
 {
-    /** As many as the items of a context that a record has. */
-    private const int MAX_PLACEHOLDERS = 10_000;
+    /** A name between braces, without a brace in it. */
+    private const string PLACEHOLDER = '/\{([^{}]*)\}/';
+
+    /** The placeholders of one message that are filled: what a client sent can repeat one without end. */
+    private const int MAX_FILLED = 100;
+
+    /** The characters of a value that fill one, as many as ContextNormalizer writes by default. */
+    private const int MAX_LENGTH = 10_000;
 
     /**
      * @param array<array-key, mixed> $context the caller's context, kept as given
@@ -144,27 +151,44 @@ final readonly class LogEntry
     /**
      * The message with each `{key}` placeholder replaced by the context
      * value cast to string (PSR-3 §1.2): strings, numbers, booleans, null
-     * and Stringable objects; other values leave their placeholder. Only
-     * the first 10,000 values that can fill one are read.
+     * and Stringable objects; other values leave their placeholder. A value
+     * is cut at 10,000 characters, and the first 100 placeholders that have
+     * one are filled.
      */
     public function interpolatedMessage(): string
     {
-        $replacements = [];
+        $filled = 0;
 
-        /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
-        foreach ($this->context as $key => $value) {
-            if ($value === null || is_scalar($value) || $value instanceof Stringable) {
-                // PHP 8.5 warns when it casts NAN; this is the text the cast gives.
-                $replacements['{' . $key . '}'] = is_float($value) && is_nan($value) ? 'NAN' : (string) $value;
+        return preg_replace_callback(
+            pattern: self::PLACEHOLDER,
+            callback: function (array $match) use (&$filled): string {
+                $text = $filled < self::MAX_FILLED ? $this->text($match[1]) : null;
+                $filled += $text === null ? 0 : 1;
 
-                // The body of a request can be the context, and has as many fields as a client sends.
-                if (count($replacements) === self::MAX_PLACEHOLDERS) {
-                    break;
-                }
-            }
+                return $text ?? $match[0];
+            },
+            subject: $this->message,
+        ) ?? $this->message;
+    }
+
+    /** What fills the placeholder of that name, or null when nothing does. */
+    private function text(string $name): ?string
+    {
+        if (!array_key_exists($name, $this->context)) {
+            return null;
         }
 
-        return strtr($this->message, $replacements);
+        /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
+        $value = $this->context[$name];
+
+        if ($value !== null && !is_scalar($value) && !$value instanceof Stringable) {
+            return null;
+        }
+
+        // PHP 8.5 warns when it casts NAN; this is the text the cast gives.
+        $text = is_float($value) && is_nan($value) ? 'NAN' : (string) $value;
+
+        return mb_strlen($text, 'UTF-8') <= self::MAX_LENGTH ? $text : mb_substr(string: $text, start: 0, length: self::MAX_LENGTH, encoding: 'UTF-8') . '...[truncated]';
     }
 
     /**
