@@ -64,8 +64,9 @@ follows [Semantic Versioning](https://semver.org/).
   the same, except that a placeholder of `interpolate` is not filled from a later field of the
   context. A handler of yours got all of them. The README names it under *Compatibility*, and
   says what to do when the context itself is what a client sent.
-- `JsonFormatter` and `LineFormatter` take at least a third less memory while they write a long
-  record, because `Escaper` no longer copies a text to check its UTF-8.
+- `Escaper` no longer copies a text to check its UTF-8. `JsonFormatter` and `LineFormatter`
+  take at least a third less memory while they write a long record, and a log call through the
+  channel of the README runs 15% fewer instructions than in 5.3.0, or 18% fewer with the JIT.
 - An entry that a buffer would hold, with an object that cannot be read, is reported to
   `onFailure` in the log call, with the cause, instead of when the buffer writes. One that
   makes the buffer write is reported as not written, without the cause, as in 5.3.0.
