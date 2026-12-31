@@ -24,7 +24,7 @@ result cannot be in this file: the GitHub release publishes the receipt and the 
 | Algorithmic cost | `composer perf-audit` | no finding outside the baseline (§13.3) | 63 files, 0 findings, 0 accepted | pass |
 | Instruction counts | `composer perf-cachegrind` | each lane within 1% of its baseline (§13.4) | logging-log: 106,370,625 opcache (-6.16%), 88,672,107 jit (-3.09%) instructions per steady pass, with PHP 8.4.28 | pass |
 | Unit tests | `composer test` | every suite passes; no failure, warning, deprecation or risky test | 573 tests, 8,051 assertions | pass |
-| Coverage | `kcode test --coverage` | §19.5: 90% of the domain, 80% overall | lines: 98.84% (1,023 of 1,035), domain 98.34% (709 of 721); branches: 95.80% (1,118 of 1,167), domain 95.21% (915 of 961) (a lower bound: 21 cases that Xdebug follows too slowly left out of the branch count) | pass |
+| Coverage | `kcode test --coverage` | §19.5: 90% of the domain, 80% overall | lines: 98.84% (1,023 of 1,035), domain 98.34% (709 of 721); branches: 96.18% (1,109 of 1,153), domain 95.65% (902 of 943), and at least 91.35% in each directory of `src/` (a [lower bound](#reproduction)) | pass |
 | Mutation | `composer mutation` | MSI and covered-code MSI at least 80% (§19.4) | covered-code MSI 96%, 1,553 mutants, 51 not detected | pass |
 | Conformance | `composer test-conformance` | the rules of §29.2 pass | 38 tests, 4,033 assertions, part of the suite above | pass |
 | Type coverage | `composer psalm` | error level 1, no error, no baseline | no error | pass |
@@ -42,10 +42,24 @@ makes ([ADR-011](../adr/ADR-011-a-buffer-holds-data-not-objects.md)).
 [CI run 53007706538](https://github.com/KaririCode-PHP/logging/actions/runs/53007706538) ran every check above except coverage and the instruction counts,
 which CI does not repeat. Its second job ran the same 573 tests with PHP 8.5.14 and the lowest dependencies, and all pass.
 
-Coverage ran on the same files with PHP 8.4.29: `kcode test --coverage` with PCOV 1.0.12 for lines, and PHPUnit
-with `--path-coverage` and Xdebug 3.5.3, OPcache off, for branches. Xdebug ran 552 of the 573 tests in seven
-processes, because a single one takes more than 50 minutes, and php-code-coverage merged the seven results. Methods
-that two processes compiled in different ways count their branches twice, which lowers the percentage.
+Line coverage ran on the same files with PHP 8.4.29: `kcode test --coverage` with PCOV 1.0.12.
+
+The branches were counted again on 2026-12-31, on revision `db881a889`, which has the same source and tests, with PHP
+8.4.27 and Xdebug 3.4.5. All 573 tests ran, each test file in a process of its own, with OPcache on for the command
+line and its optimizer off, so that every process compiles a file alike
+([ADR-051 of DevKit](https://github.com/KaririCode-PHP/devkit/blob/main/docs/adr/ADR-051-branches-counted-in-parts.md)).
+The first count had OPcache off and joined seven processes. Some branches had two numbers there and counted twice, 1,167
+instead of 1,153, and 21 cases were left out. Its 95.80% is replaced.
+
+The count is a lower bound. PHP 8.4 adds 25 branches that no test can take, each for a namespaced twin of a native
+function, and Xdebug does not report what a method takes when it runs through a first-class callable. Of the other 19
+branches not taken, 14 are in `StdoutSink`, which the tests run in another process.
+
+Xdebug was built with a table of 262,144 slots instead of 2,048 (`visited_branches` in `code_coverage.c`), which changes
+the time and not the branches. The published 3.4.5 gives the same result for the 33 of the 36 test files that it ends
+within four minutes. [`branch-coverage-db881a889.tar.xz`](evidence/branch-coverage-db881a889.tar.xz) holds the result of
+each test file, `report.json` and the script. Its SHA-256 is
+`a92f103b497b8787c6cdbe0d4c2dcb17de9a290866545cd64885ae78ee290a77`.
 
 The instruction counts of both versions ran with Valgrind 3.22.0 and PHP 8.4.28, built from the tag `php-8.4.28`
 of php-src with GCC 13.3.0.
