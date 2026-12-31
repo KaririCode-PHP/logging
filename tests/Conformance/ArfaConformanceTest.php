@@ -535,7 +535,7 @@ final class ArfaConformanceTest extends TestCase
     {
         $root = (string) realpath(self::ROOT);
         $files = [];
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/' . $directory, \FilesystemIterator::SKIP_DOTS));
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/' . $directory, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
 
         foreach ($iterator as $file) {
             if ($file instanceof \SplFileInfo && $file->getExtension() === 'md') {
@@ -610,7 +610,7 @@ final class ArfaConformanceTest extends TestCase
     {
         $files = [];
         $root = (string) realpath($directory);
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
 
         foreach ($iterator as $file) {
             if ($file instanceof \SplFileInfo && $file->getExtension() === 'php') {
