@@ -17,8 +17,9 @@ use Stringable;
  * One log record as it travels from the logging call through processors,
  * sampler and handlers: level, message, channel, time, the caller's
  * context, the extra fields processors add, and an optional trace
- * context. Processors return a changed copy; nothing changes an entry a
- * handler already holds.
+ * context. Processors return a changed copy. The entry keeps the objects
+ * and PHP references of the caller's context, so BufferedHandler, which
+ * writes later, holds a copy of their data (ADR-011).
  *
  * The message keeps its PSR-3 placeholders ("User {id} logged in"):
  * structured formatters write message and context apart, and
@@ -46,7 +47,7 @@ use Stringable;
  * assert($entry->extra === [] && $copy->extra === ['pid' => 311]);
  * ```
  *
- * References: PSR-3 §1.2 and §1.3; ADR-001; ARFA 1.3 P2 (immutable values).
+ * References: PSR-3 §1.2 and §1.3; ADR-001, ADR-011; ARFA 1.3 P1 (immutable state).
  *
  * @see https://www.php-fig.org/psr/psr-3/
  *

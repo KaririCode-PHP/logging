@@ -292,7 +292,7 @@ final class Customer
 | `StreamHandler` | formats entries at or above its level and writes them to a sink |
 | `RotatingFileHandler` | `<base>-<date>.log`, a new file per day (`RotationPolicy`), keeps `maxFiles` of them and deletes the oldest files of that name pattern, so use a directory or a base name of its own |
 | `FilterHandler` | passes a band of levels |
-| `BufferedHandler` | writes in batches, at once on an error (with the entries before it), on close and on destruction |
+| `BufferedHandler` | writes in batches, at once on an error (with the entries before it), on close and on destruction; each record says what was true in the log call |
 | `FallbackHandler` | a second destination when the first loses the entry |
 | `NullHandler` | accepts and discards |
 
@@ -411,7 +411,7 @@ trace instead of an invented one.
 - Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
 - Rotation knows its files by name, `<base>-<date>.log` in its own date format. It deletes no file with another name, but it cannot tell who wrote a file of that name: those of another program are counted and deleted like its own. Give each rotating handler a directory or a base name that nothing else uses ([ADR-010](docs/adr/ADR-010-rotation-knows-its-files-by-name.md)). It follows the date, never the size of the file.
 - Every write happens in the call that logs. A collector that does not answer can hold each call for up to the `timeout` of `SocketSink`, and a write that succeeds does not prove that the record arrived: over UDP nothing tells, and over TCP the first record after the collector closed the connection is lost without a report.
-- `BufferedHandler` holds entries in memory: a process that is killed loses them, without a report. It holds your objects and PHP references, not copies: what you change in them before the write is written as changed, and is not redacted again by `SanitizationProcessor`. Inside a wrapping handler of your own, a failed batch reaches the failure callback once, with the entry that caused the write.
+- `BufferedHandler` holds entries in memory: a process that is killed loses them, without a report. It holds the data of the log call, so what you change in your objects and arrays before the write is not written; a handler of yours that keeps entries by itself has to copy them ([ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)). Inside a wrapping handler of your own, a failed batch reaches the failure callback once, with the entry that caused the write.
 - A `BufferedHandler` belongs around a `FallbackHandler`, not inside it: the entries that a buffer inside held and lost reach the failure callback, not the fallback.
 - Samplers count and choose within one process: with ten workers, `AdaptiveSampler` allows ten times its target.
 - There is no HTTP, chat, database or syslog-format destination: a collector does that work, or a `Handler` of yours.
@@ -464,7 +464,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). The 8 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). The 9 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 5.3.0 makes five exceptions. The first three are for security, and the others correct wrong results:
 
@@ -475,6 +475,10 @@ The 52 public types tagged `@api` are covered: within 5.x, a release does not re
 - `onFailure` is called for each entry that a `BufferedHandler` held and could not write, also when `close()` writes the batch. 5.2.0 called it once for a batch, or not at all. If your callback sends a message, let it collect the calls and send one ([ADR-002](docs/adr/ADR-002-logging-never-fails-the-caller.md)).
 
 They did not wait for 6.0, because until then one log entry could take the memory of a process, a secret inside an object could be written, and values and entries could be lost without a report.
+
+5.4.0 makes one more, for security and to correct a wrong result:
+
+- A handler of yours behind a `BufferedHandler` gets data in place of the objects of an entry: their text, or an array of their redacted public properties with the class under `__class`. Exceptions, enums and dates stay what they are. In 5.3.0 it got the objects, with all that the application had changed in them since the log call and no redaction had seen. If it needs something else of an object, let a processor put that into the context ([ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)).
 
 ## Upgrading
 
@@ -504,7 +508,7 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ## Documentation
 
 - [SPEC-001: KaririCode\Logging 4.0](docs/spec/SPEC-001-logging.md)
-- [Architecture decision records](docs/adr) (10)
+- [Architecture decision records](docs/adr) (11)
 - [QD-V4110-COMPLIANCE: kariricode/logging 5.3.0](docs/quality/QD-V4110-COMPLIANCE.md)
 - [QD-V480-COMPLIANCE: kariricode/logging](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/logging](docs/quality/QD-V460-COMPLIANCE.md)

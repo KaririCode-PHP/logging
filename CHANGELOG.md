@@ -6,6 +6,28 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- `BufferedHandler` holds the data of the log call, not the objects and PHP references
+  of the application (#21, [ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)).
+  Before, a field added to them between the call and the write was written without
+  redaction (CWE-532), and a value changed in between was written as changed. Update if
+  your application uses a buffer.
+
+### Fixed
+
+- A formatter writes the class of an object that `SanitizationProcessor` replaced by its
+  data also at the last level of `maxDepth`, and no longer counts it as an item. Before, it
+  wrote `[max depth reached]` in place of the class.
+
+### Changed
+
+- A handler of yours behind a `BufferedHandler` gets an array of public data, with the
+  class under `__class`, or a text in place of each object. Exceptions, enums and dates
+  stay what they are. The README names it under *Compatibility*.
+- An entry with an object that cannot be read is reported to `onFailure` in the log call,
+  with the cause, instead of when the buffer writes.
+
 ### Documentation
 
 - The README, under *Compatibility*, ADR-002, ADR-005 and ADR-006 name what 5.3.0 leaves

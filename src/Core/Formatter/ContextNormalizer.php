@@ -29,7 +29,9 @@ use UnitEnum;
  * properties replaced by their marker (ADR-006) and those whose name
  * announces a secret by "***" (ADR-009), as is every such key of an array
  * inside an object, at any depth. The keys of an array outside an object
- * are SanitizationProcessor's to redact. Strings are cut at
+ * are SanitizationProcessor's to redact. An array with a class under
+ * `__class`, which a processor or a buffer left in place of an object, is
+ * written like that object (ADR-011). Strings are cut at
  * `maxStringLength`, nesting at `maxDepth`, and one value at 10,000 items:
  * array elements, properties, and the frames and causes of exceptions, at
  * all levels together. Cycles of objects are named instead of followed, and
@@ -56,7 +58,7 @@ use UnitEnum;
  * assert($context['error']['class'] === 'RuntimeException');
  * ```
  *
- * References: RFC 3339; RFC 8259; ADR-005, ADR-006.
+ * References: RFC 3339; RFC 8259; ADR-005, ADR-006, ADR-011.
  *
  * @see https://www.rfc-editor.org/rfc/rfc8259
  *
@@ -94,6 +96,22 @@ final readonly class ContextNormalizer
         $left = self::MAX_ITEMS;
 
         return $this->walk(value: $value, depth: 0, visiting: $visiting, left: $left);
+    }
+
+    /**
+     * The value as normalize() writes it `$depth` levels below the top of a larger one.
+     *
+     * @internal EntryCopier reads the objects of an entry with it; an application calls normalize()
+     *
+     * @param int $left the items the larger value may still write; below 0 when some were left out
+     *
+     * @return null|bool|int|float|string|array<array-key, mixed>
+     */
+    public function normalizeWithin(mixed $value, int $depth, int &$left): bool|int|float|string|array|null
+    {
+        $visiting = [];
+
+        return $this->walk(value: $value, depth: $depth, visiting: $visiting, left: $left);
     }
 
     /**
@@ -147,6 +165,12 @@ final readonly class ContextNormalizer
         $normalized = [];
         // $visiting holds the objects on the path: inside one, no processor may have seen the keys.
         $insideObject = $visiting !== [];
+
+        // The data of an object that a processor or a buffer read: its class is no item and has no level, as in properties().
+        if (isset($items['__class']) && is_string($items['__class']) && class_exists($items['__class'], autoload: false)) {
+            $normalized['__class'] = $items['__class'];
+            unset($items['__class']);
+        }
 
         /** @var mixed $item Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         foreach ($items as $key => $item) {
