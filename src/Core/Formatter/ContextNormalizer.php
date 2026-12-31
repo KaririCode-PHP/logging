@@ -24,8 +24,9 @@ use KaririCode\Logging\Exception\ConfigurationException;
  * written like that object (ADR-011). Strings are cut at
  * `maxStringLength`, nesting at `maxDepth`, and one value at 10,000 items:
  * array elements, properties, and the frames and causes of exceptions, at
- * all levels together. Cycles of objects are named instead of followed, and
- * INF and NaN become strings.
+ * all levels together. Where these leave too few for the exception of an
+ * entry, the value under `exception`, it has 10,000 of its own. Cycles of
+ * objects are named instead of followed, and INF and NaN become strings.
  *
  * Preconditions: `maxDepth` and `maxStringLength` are at least 1;
  * ConfigurationException otherwise.

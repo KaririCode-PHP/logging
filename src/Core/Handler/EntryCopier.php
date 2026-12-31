@@ -31,7 +31,7 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * Where the context has more than 10,000 items at 32 levels, 800 bytes of
  * those texts counting as one, nine levels are read and each of the texts is
  * cut, as a formatter does by default, and what is still over the limit is
- * left out. The same holds for the extra fields.
+ * left out, but not the exception. The same holds for the extra fields.
  *
  * Thread-safety: immutable.
  *

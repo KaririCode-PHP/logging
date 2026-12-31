@@ -370,6 +370,61 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame(['list' => $list, 'customer' => ['__class' => Customer::class, 'referrer' => null, 'name' => '[max items reached]']], $normalized);
     }
 
+    /** Whoever sends a long body must not hide what failed, so the exception of an entry does not share its items. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theExceptionOfAnEntryIsWrittenAfterTenThousandItems(): void
+    {
+        $exception = new \RuntimeException('Card declined');
+        $written = new ContextNormalizer()->normalize(['exception' => $exception]);
+        self::assertIsArray($written);
+        $list = range(1, 9_998);
+        $form = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 10_000)), range(1, 10_000));
+
+        $contexts = [
+            'its frames do not fit' => [['list' => $list, 'exception' => $exception], ['list' => $list] + $written],
+            'nothing fits' => [['list' => [...$list, 0, 0], 'exception' => $exception], ['list' => [...$list, 0, '[max items reached]']] + $written],
+            'its name comes too late' => [$form + ['cut' => 'x', 'exception' => $exception, 'dropped' => 'y'], $form + ['cut' => '[max items reached]'] + $written],
+            'a body has one of its own' => [['list' => [...$list, 0], 'body' => ['exception' => $exception]], ['list' => [...$list, 0], 'body' => '[max items reached]']],
+        ];
+
+        foreach ($contexts as $name => [$context, $expected]) {
+            self::assertSame($expected, new ContextNormalizer()->normalize($context), $name);
+        }
+
+        // It is one level deep there too: with this depth, its frames are left out in both.
+        $flat = new ContextNormalizer(maxDepth: 1);
+        $written = $flat->normalize(['exception' => $exception]);
+        self::assertIsArray($written);
+        self::assertSame($form + $written, $flat->normalize($form + ['exception' => $exception]));
+    }
+
+    #[Test]
+    public function theCausesOfAnExceptionAndTheirFramesAreItemsToo(): void
+    {
+        $exception = new \RuntimeException('Card declined', previous: new \LogicException('No funds'));
+        // The list and the exception, its cause, and the frames of both.
+        $items = 3 + 2 * count($exception->getTrace());
+
+        foreach ([10_000 => false, 10_001 => true] as $total => $cut) {
+            $record = (string) json_encode(new ContextNormalizer()->normalize(['list' => range(1, $total - $items), 'error' => $exception]));
+
+            self::assertSame($cut, str_contains($record, '[max items reached]'), "{$total} items");
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theExceptionOfAnEntryHasTenThousandItemsToo(): void
+    {
+        $context = ['list' => range(1, 12_000), 'exception' => ['class' => 'x', 'password' => 'p', 'trace' => range(1, 12_000)]];
+
+        self::assertSame(
+            ['list' => [...range(1, 9_999), '[max items reached]'], 'exception' => ['class' => 'x', 'password' => 'p', 'trace' => [...range(1, 9_996), '[max items reached]']]],
+            new ContextNormalizer()->normalize($context),
+        );
+    }
+
     /** A client can send such a map, with the name of a class that the application has loaded. */
     #[Test]
     #[Group('fail-closed')]

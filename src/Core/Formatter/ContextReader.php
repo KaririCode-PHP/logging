@@ -45,7 +45,7 @@ use UnitEnum;
  * Example: `(new ContextReader(maxDepth: 9, maxStringLength: 10_000))->read([\INF])`
  * is `['INF']`.
  *
- * References: RFC 3339; RFC 8259; ADR-005, ADR-006, ADR-011; CWE-770.
+ * References: RFC 3339; RFC 8259; ADR-005, ADR-006, ADR-011; CWE-223, CWE-770.
  *
  * @see https://cwe.mitre.org/data/definitions/770.html
  *
@@ -79,10 +79,14 @@ final readonly class ContextReader
         $visiting = [];
         $left = self::MAX_ITEMS;
 
+        if (!is_array($value)) {
+            return $this->walk(value: $value, depth: 0, visiting: $visiting, left: $left);
+        }
+
         // Straight to the items of an array: nearly every value is the context of an entry, and one call less is 0.8% of a log call.
-        return is_array($value)
-            ? $this->items(items: $value, depth: 0, visiting: $visiting, left: $left)
-            : $this->walk(value: $value, depth: 0, visiting: $visiting, left: $left);
+        $data = $this->items(items: $value, depth: 0, visiting: $visiting, left: $left);
+
+        return $left < 0 ? $this->withException($data, $value) : $data;
     }
 
     /**
@@ -96,7 +100,27 @@ final readonly class ContextReader
         $left = self::MAX_ITEMS;
         $data = $this->items(items: $fields, depth: 0, visiting: $visiting, left: $left);
 
-        return [$data, $left < 0];
+        return $left < 0 ? [$this->withException($data, $fields), true] : [$data, false];
+    }
+
+    /**
+     * What failed is in the record, however long the body is that a client sent: the exception has items of its own.
+     *
+     * @param array<array-key, mixed> $data   what was read of the fields before the limit
+     * @param array<array-key, mixed> $fields
+     *
+     * @return array<array-key, mixed>
+     */
+    private function withException(array $data, array $fields): array
+    {
+        if (!isset($fields['exception'])) {
+            return $data;
+        }
+
+        $visiting = [];
+        $left = self::MAX_ITEMS;
+
+        return array_replace($data, $this->items(items: ['exception' => $fields['exception']], depth: 0, visiting: $visiting, left: $left));
     }
 
     /**

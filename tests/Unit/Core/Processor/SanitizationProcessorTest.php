@@ -368,6 +368,20 @@ final class SanitizationProcessorTest extends TestCase
     }
 
     #[Test]
+    public function anObjectFoundAgainCountsWithItsRedactedData(): void
+    {
+        $account = (object) ['iban' => 'DE89'];
+        $data = ['__class' => 'stdClass', 'iban' => '***'];
+
+        foreach ([9_995 => $data, 9_996 => '***'] as $length => $again) {
+            $list = range(1, $length);
+            $entry = new SanitizationProcessor(['iban'])->process(Entries::at(context: ['first' => $account, 'list' => $list, 'again' => $account]));
+
+            self::assertSame(['first' => $data, 'list' => $list, 'again' => $again], $entry->context);
+        }
+    }
+
+    #[Test]
     #[Group('fail-closed')]
     public function pastTenThousandItemsNestedValuesAreReplacedUnread(): void
     {
@@ -391,6 +405,25 @@ final class SanitizationProcessorTest extends TestCase
         $entry = new SanitizationProcessor()->process(Entries::at(context: ['list' => range(1, 12_000), 'id' => 7, 'password' => 'p']));
 
         self::assertSame(['list' => range(1, 10_001), 'id' => 7, 'password' => '***'], $entry->context);
+    }
+
+    /** A sampler and a formatter find the exception of an entry whatever a client sent beside it, and no secret in it. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theExceptionOfAnEntryHasItemsOfItsOwn(): void
+    {
+        $structure = ['class' => 'x', 'message' => 'y', 'trace' => ['#0 f'], 'token' => 't', 'previous' => ['iban' => 'DE89', 'trace' => []]];
+        $redacted = ['class' => 'x', 'message' => 'y', 'trace' => ['#0 f'], 'token' => '***', 'previous' => ['iban' => '***', 'trace' => []]];
+        $form = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 10_002)), range(1, 10_002));
+        $first = array_slice(array: $form, offset: 0, length: 10_001);
+        $processor = new SanitizationProcessor(['iban']);
+
+        self::assertSame(['list' => range(1, 9_999), 'exception' => $redacted], $processor->process(Entries::at(context: ['list' => range(1, 9_999), 'exception' => $structure]))->context);
+        self::assertSame($first + ['exception' => $redacted], $processor->process(Entries::at(context: $form + ['exception' => $structure]))->context);
+
+        $exception = new \RuntimeException('Card declined');
+        self::assertSame($first + ['exception' => $exception], $processor->process(Entries::at(context: $form + ['exception' => $exception]))->context);
+        self::assertSame($first, $processor->process(Entries::at(context: $form))->context);
     }
 
     /** The fields that were not read may hold a name of the application, so the object cannot go on as it is. */

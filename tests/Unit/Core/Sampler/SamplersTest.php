@@ -18,6 +18,7 @@ use KaririCode\Logging\Core\Sampler\RateSampler;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Random\Engine\Mt19937;
@@ -70,6 +71,33 @@ final class SamplersTest extends TestCase
             $logger->warning('routine', ['exception' => ['class' => 'economy']]);
 
             self::assertSame(['retried'], $handler->messages());
+        }
+    }
+
+    /**
+     * A client chooses how long the body of its request is, and must not hide by it that the request failed (CWE-223).
+     *
+     * @param list<Processor> $processors
+     */
+    #[DataProvider('pipelines')]
+    #[Test]
+    #[Group('fail-closed')]
+    public function samplersKeepAnEntryWithAnExceptionHoweverLongTheBodyBesideItIs(array $processors): void
+    {
+        $adaptive = $this->adaptive(target: 1, window: 1);
+        $this->overload($adaptive, entries: 100, seconds: 1.0);
+        $form = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 12_000)), range(1, 12_000));
+
+        foreach ([new RateSampler(defaultRate: 0.0), $adaptive] as $sampler) {
+            $handler = new RecordingHandler();
+            $logger = new ChannelLogger(channel: 'app', handlers: [$handler], processors: $processors, sampler: $sampler);
+
+            $logger->warning('a list', ['body' => range(1, 12_000), 'exception' => new \RuntimeException('timeout')]);
+            $logger->warning('rows', ['body' => array_fill(0, 4_000, ['a' => 1, 'b' => 2]), 'exception' => new \RuntimeException('timeout')]);
+            $logger->warning('a form as the context', $form + ['exception' => new \RuntimeException('timeout')]);
+            $logger->warning('routine', $form);
+
+            self::assertSame(['a list', 'rows', 'a form as the context'], $handler->messages());
         }
     }
 

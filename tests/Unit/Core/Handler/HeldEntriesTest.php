@@ -142,7 +142,7 @@ final class HeldEntriesTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{array<string, mixed>, bool}> */
+    /** @return iterable<string, array{array<array-key, mixed>, bool}> */
     public static function largeContexts(): iterable
     {
         $users = array_map(static fn(int $id): object => (object) ['id' => $id, 'friends' => []], range(1, 9));
@@ -167,9 +167,13 @@ final class HeldEntriesTest extends TestCase
         yield 'fewer items than the limit without the fields of the exceptions in objects' => [['rows' => array_fill(0, $fit, $failed)], false];
         yield 'more items than the limit in objects that hold an exception' => [['rows' => array_fill(0, $fit + 1, $failed), 'last' => 'x'], true];
         yield 'an object that builds a long text, at many places' => [['rows' => array_fill(0, 30, new Text(1_000_000)), 'last' => 'x'], false];
+
+        yield 'an exception whose frames do not fit any more' => [['rows' => self::rows(4_998), 'exception' => $failed->error], false];
+        yield 'an exception after more items than the limit' => [['rows' => self::rows(5_100), 'exception' => $failed->error], true];
+        yield 'an exception after more fields than the limit' => [array_map(static fn(int $i): string => "v{$i}", range(1, 12_000)) + ['exception' => $failed->error], true];
     }
 
-    /** @param array<string, mixed> $context */
+    /** @param array<array-key, mixed> $context */
     #[DataProvider('largeContexts')]
     #[Test]
     #[Group('fail-closed')]

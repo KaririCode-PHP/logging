@@ -50,7 +50,7 @@ use UnitEnum;
  * Example: `(new ContextRedactor(new SensitiveNames(), '***', false))->fields(['pin' => 1])`
  * is `['pin' => '***']`.
  *
- * References: ADR-006, ADR-009; OWASP ASVS 5.0 V16.2.5; CWE-532, CWE-770.
+ * References: ADR-006, ADR-009; OWASP ASVS 5.0 V16.2.5; CWE-223, CWE-532, CWE-770.
  *
  * @see https://cwe.mitre.org/data/definitions/532.html
  *
@@ -85,12 +85,28 @@ final class ContextRedactor
 
     /**
      * The context or the extra fields of the entry; each has its own items.
+     * Where the other fields leave too few for the exception, it has as many
+     * of its own, because a sampler and a formatter look for it.
      *
      * @param array<array-key, mixed> $fields
      *
      * @return array<array-key, mixed> $fields itself when nothing is redacted
      */
     public function fields(array $fields): array
+    {
+        $written = $this->withOwnItems($fields);
+
+        return $this->left <= 0 && isset($fields['exception'])
+            ? array_replace($written, $this->withOwnItems(['exception' => $fields['exception']]))
+            : $written;
+    }
+
+    /**
+     * @param array<array-key, mixed> $fields
+     *
+     * @return array<array-key, mixed> $fields itself when nothing is redacted
+     */
+    private function withOwnItems(array $fields): array
     {
         $this->left = self::MAX_ITEMS;
 
