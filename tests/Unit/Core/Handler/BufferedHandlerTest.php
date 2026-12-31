@@ -15,6 +15,7 @@ use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\RecordingHandler;
 use KaririCode\Logging\Tests\Unit\Double\RecordingSink;
+use KaririCode\Logging\Tests\Unit\Double\Text;
 use KaririCode\Logging\ValueObject\LogEntry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -115,17 +116,12 @@ final class BufferedHandlerTest extends TestCase
     public static function largeContexts(): iterable
     {
         $body = '{"items":[' . implode(',', array_fill(0, 9_900, '{}')) . ']}';
-        $message = new class implements \Stringable {
-            #[\Override]
-            public function __toString(): string
-            {
-                return str_repeat('x', 4_000_000);
-            }
-        };
 
         yield 'a request of 30 KB with many objects' => [static fn(): array => ['request' => json_decode($body)]];
-        yield 'an object that builds a long text' => [static fn(): array => ['message' => $message]];
+        yield 'an object that builds a long text' => [static fn(): array => ['message' => new Text(4_000_000)]];
+        yield 'an object that builds a long text, at many places' => [static fn(): array => ['steps' => array_fill(0, 40, new Text(1_000_000))]];
         yield 'a long text of its own in each entry' => [static fn(): array => ['body' => str_repeat('x', 4_000_000)]];
+        yield 'an exception with a long message' => [static fn(): array => ['exception' => new \RuntimeException(str_repeat('x', 4_000_000))]];
     }
 
     /**
@@ -142,15 +138,14 @@ final class BufferedHandlerTest extends TestCase
         $short = new JsonFormatter(new ContextNormalizer(maxDepth: 1, maxStringLength: 10));
         $buffered = new BufferedHandler(target: new StreamHandler($sink, $short), bufferSize: 1_000);
         $before = memory_get_usage();
-        $held = 0;
+        memory_reset_peak_usage();
 
         foreach (range(1, 12) as $ignored) {
             self::assertTrue($buffered->handle(Entries::at(context: $context())));
-            $held = max($held, memory_get_usage() - $before);
         }
 
         $buffered->close();
-        self::assertLessThan(16_000_000, $held);
+        self::assertLessThan(24_000_000, memory_get_peak_usage() - $before);
         self::assertCount(12, $sink->writes);
     }
 

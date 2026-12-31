@@ -149,6 +149,13 @@ and from the length of the texts, and the buffer writes when the sum reaches 8,0
 bytes. The number is fixed, like the 10,000 items of a context. An entry with three
 scalars counts about 800 bytes, so ordinary entries still fill a buffer first.
 
+One entry has a limit too. An object can build its text again at each place that refers to
+it, and a list with 16 references to a request of 8 MB ended a process in the copy. The
+texts that the objects of a context give therefore stay whole up to 8 MB together, and one
+that does not fit is cut at 10,000 characters, the default of the formatters. An exception
+is not copied. It counts with its message, its causes, their frames and the texts among the
+arguments, but not with the arrays and objects that it holds, which may have no end.
+
 - A limit on the items alone does not hold: an object that builds its text at each
   reading, as an HTTP message with its body does, is one item and takes megabytes.
 - `memory_get_usage()` before and after the copy costs less, but the same entries would
@@ -164,6 +171,8 @@ A held entry has these effects too:
   once, such as the body of a request that cannot be rewound, is written empty.
 - An exception stays the object it is, so a message that its class changes before the
   write is written as changed.
+- A formatter that is set to write more than 10,000 characters gets no more than these of a
+  text that did not fit in the 8 MB.
 - In the log call, the copy of a context of three scalars takes 1.4 µs and its size
-  0.3 µs, next to the 3.5 µs of its JSON record (PHP 8.4.29 with OPcache, median of 41
+  0.4 µs, next to the 3.5 µs of its JSON record (PHP 8.4.29 with OPcache, median of 41
   rounds of 2,000 on one machine).

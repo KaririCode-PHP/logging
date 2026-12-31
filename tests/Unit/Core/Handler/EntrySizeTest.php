@@ -25,7 +25,7 @@ final class EntrySizeTest extends TestCase
         yield 'six do not' => [Entries::at(message: '', context: [1, 2, 3, 4, 5, 6]), 880];
         yield 'a name and a text take their length' => [Entries::at(message: '', context: ['name' => 'Ana', 7 => 'x']), 808];
         yield 'an array takes its own size' => [Entries::at(message: '', context: ['a' => ['b' => ['cd']]]), 1_604];
-        yield 'an exception, an enum and a date take that of a small array each' => [Entries::at(message: '', context: [new \RuntimeException('Card declined'), LogLevel::Info, new \DateTimeImmutable()]), 2_000];
+        yield 'an enum and a date take that of a small array each' => [Entries::at(message: '', context: [LogLevel::Info, new \DateTimeImmutable()]), 1_600];
         yield 'the extra fields count like the context' => [Entries::at(message: '', extra: ['host' => 'web-1', 'ids' => [1, 2, 3, 4, 5, 6]]), 1_292];
     }
 
@@ -34,6 +34,31 @@ final class EntrySizeTest extends TestCase
     public function addsUpWhatAnEntryHolds(LogEntry $entry, int $bytes): void
     {
         self::assertSame($bytes, EntrySize::of($entry));
+    }
+
+    #[Test]
+    public function anExceptionCountsWithItsMessageItsCausesItsFramesAndTheTextsAmongTheArguments(): void
+    {
+        $setting = ini_set('zend.exception_ignore_args', '1');
+        self::assertIsString($setting);
+
+        try {
+            $without = new \RuntimeException('Card declined');
+            ini_set('zend.exception_ignore_args', '0');
+            $fail = static fn(mixed $argument, ?\Throwable $cause = null): \Throwable => new \RuntimeException('Card declined', previous: $cause);
+            [$plain, $text, $list, $caused, $deeper] = [$fail(null), $fail('12345'), $fail(['12345']), $fail(null, $without), (static fn(): \Throwable => $fail(null))()];
+        } finally {
+            ini_set('zend.exception_ignore_args', $setting);
+        }
+
+        // Without arguments, only the frame of an included file has a text: its path.
+        $paths = array_sum(array_map(static fn(array $frame): int => array_sum(array_map(strlen(...), array_filter($frame['args'] ?? [], is_string(...)))), $without->getTrace()));
+
+        self::assertSame(400 + 13 + 400 * count($without->getTrace()) + $paths, self::sizeOf($without));
+        self::assertSame(self::sizeOf($plain) + 5, self::sizeOf($text));
+        self::assertSame(self::sizeOf($plain), self::sizeOf($list), 'the arrays that it holds do not count');
+        self::assertSame(self::sizeOf($plain) + self::sizeOf($without), self::sizeOf($caused));
+        self::assertSame(self::sizeOf($plain) + 400, self::sizeOf($deeper));
     }
 
     /** @return iterable<string, array{mixed}> */
@@ -66,5 +91,11 @@ final class EntrySizeTest extends TestCase
         $memory = memory_get_usage() - $before;
         self::assertGreaterThan(0.5 * $memory, EntrySize::of($copy));
         self::assertLessThan(4 * $memory, EntrySize::of($copy));
+    }
+
+    /** What the exception adds to an entry of 800 bytes. */
+    private static function sizeOf(\Throwable $throwable): int
+    {
+        return EntrySize::of(Entries::at(message: '', context: [$throwable])) - 800;
     }
 }

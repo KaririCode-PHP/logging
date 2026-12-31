@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Logging\Core\Handler;
 
 use KaririCode\Logging\ValueObject\LogEntry;
+use Throwable;
 
 // ── Handler: EntrySize ───────────────────────────────────────────────
 // About how much memory a held entry takes.
@@ -17,9 +18,10 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * texts, and the exceptions, enums and dates that stay objects.
  *
  * On a 64-bit system, PHP takes 376 bytes for an array of up to eight
- * fields, and up to 80 for each field of a larger one. A text counts in
- * full, also when the application holds it too. An exception counts like a
- * small array, without its trace, which the copy shares.
+ * fields, and mostly less than 80 for each field of a larger one. A text
+ * counts in full, also when the application holds it too. An exception is
+ * no copy: it counts with its message, its causes, their frames and the
+ * texts among the arguments, not with the arrays and objects that it holds.
  *
  * Preconditions: no array holds itself through a reference, as in a copy.
  *
@@ -60,11 +62,30 @@ final class EntrySize
             $bytes += match (true) {
                 is_string($field) => strlen($field),
                 is_array($field) => self::ofFields($field),
+                $field instanceof Throwable => self::ofThrowable($field),
                 is_object($field) => self::STRUCTURE,
                 default => 0,
             };
         }
 
         return $bytes;
+    }
+
+    private static function ofThrowable(Throwable $throwable): int
+    {
+        $bytes = self::STRUCTURE + strlen($throwable->getMessage());
+
+        foreach ($throwable->getTrace() as $frame) {
+            $bytes += self::STRUCTURE;
+
+            /** @var mixed $argument Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
+            foreach ($frame['args'] ?? [] as $argument) {
+                $bytes += is_string($argument) ? strlen($argument) : 0;
+            }
+        }
+
+        $cause = $throwable->getPrevious();
+
+        return $cause === null ? $bytes : $bytes + self::ofThrowable($cause);
     }
 }

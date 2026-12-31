@@ -195,6 +195,6 @@ value are deprecated until 6.0.0.
 | src/Core/Sampler | 4 |
 | src/Core/Sink | 5 |
 | src/ValueObject | 5 |
-| tests/Unit | 35, of which 8 are doubles |
+| tests/Unit | 36, of which 9 are doubles |
 | tests/Integration | 3 |
 | tests/Conformance | 6 |

@@ -9,6 +9,7 @@ use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Exception\LogCode;
 use KaririCode\Logging\Tests\Unit\Double\Customer;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
+use KaririCode\Logging\Tests\Unit\Double\Text;
 use KaririCode\Logging\Tests\Unit\Double\Unreadable;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -104,6 +105,30 @@ final class EntryCopierTest extends TestCase
         fclose($open);
 
         self::assertSame(['/var/log/app.log', 'Closure', 'resource(stream)', [], null, 1.5], $copy->context);
+    }
+
+    /** An object may build its text again at each place, so what does not fit is cut as a formatter cuts it by default (CWE-770). */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theTextsThatObjectsGiveStayWholeUpToEightMegabytes(): void
+    {
+        $cut = 10_000 + strlen('...[truncated]');
+
+        self::assertSame([7_999_999], self::lengths([new Text(7_999_999)]));
+        self::assertSame([$cut], self::lengths([new Text(8_000_000)]));
+        self::assertSame([3_999_999, 3_999_999], self::lengths([new Text(3_999_999), new Text(3_999_999)]));
+        self::assertSame([4_000_000, $cut], self::lengths([new Text(4_000_000), new Text(4_000_000)]));
+    }
+
+    /** Where the texts take the place of the items, the context is read again, with the texts cut and without counting them. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theTextsOfObjectsLeaveOutNoItem(): void
+    {
+        $cut = 10_000 + strlen('...[truncated]');
+
+        self::assertSame([$cut, 1, 20_000], self::lengths([new Text(7_999_999), 'x', str_repeat('y', 20_000)]));
+        self::assertSame([...array_fill(0, 2_000, $cut), 1], self::lengths([...array_fill(0, 2_000, new Text(20_000)), 'x']));
     }
 
     #[Test]
@@ -240,5 +265,22 @@ final class EntryCopierTest extends TestCase
         $this->expectExceptionObject($cause);
 
         new EntryCopier()->copyOf(Entries::at(context: ['balance' => new Unreadable($cause)]));
+    }
+
+    /**
+     * @param list<string|Text> $texts
+     *
+     * @return list<int> the lengths of the texts in the copy of a context that holds them
+     */
+    private static function lengths(array $texts): array
+    {
+        $lengths = [];
+
+        foreach (new EntryCopier()->copyOf(Entries::at(context: $texts))->context as $text) {
+            self::assertIsString($text);
+            $lengths[] = strlen($text);
+        }
+
+        return $lengths;
     }
 }
