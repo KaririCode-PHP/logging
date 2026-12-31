@@ -71,6 +71,19 @@ final class LargeBodyTest extends TestCase
         ));
     }
 
+    /** To the reader of a message, each small object of a JSON body is a placeholder with a name of its own. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theNamesThatNothingFillsTakeNoMemory(): void
+    {
+        self::assertLessThan(self::BYTES, self::added(
+            context: ['id' => 7],
+            processors: [new SanitizationProcessor()],
+            handler: new StreamHandler(new NullSink(), new LineFormatter(interpolate: true)),
+            message: 'Invalid body: [{"i":' . implode('},{"i":', range(100_000, 200_000)) . '}]',
+        ));
+    }
+
     /**
      * @param array<array-key, mixed> $context
      * @param list<Processor>         $processors

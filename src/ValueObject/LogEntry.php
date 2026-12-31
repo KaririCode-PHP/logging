@@ -153,7 +153,7 @@ final readonly class LogEntry
      * value cast to string (PSR-3 §1.2): strings, numbers, booleans, null
      * and Stringable objects; other values leave their placeholder. A value
      * is cut at 10,000 characters, and the first 100 placeholders that have
-     * one are filled. An object gives its text once.
+     * one are filled. An object gives its text at most once for each name.
      */
     public function interpolatedMessage(): string
     {
@@ -163,10 +163,17 @@ final readonly class LogEntry
         return preg_replace_callback(
             pattern: self::PLACEHOLDER,
             callback: function (array $match) use (&$filled, &$texts): string {
-                $text = $filled < self::MAX_FILLED ? $texts[$match[1]] ??= $this->text($match[1]) : null;
-                $filled += $text === null ? 0 : 1;
+                [$placeholder, $name] = $match;
+                $text = $filled < self::MAX_FILLED ? $texts[$name] ?? $this->text($name) : null;
 
-                return $text ?? $match[0];
+                // Names that nothing fills are not kept: a client can send any number of them.
+                if ($text === null) {
+                    return $placeholder;
+                }
+
+                ++$filled;
+
+                return $texts[$name] = $text;
             },
             subject: $this->message,
         ) ?? $this->message;
