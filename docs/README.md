@@ -35,6 +35,7 @@ Application ── PSR-3 ──► Logger ─── channel('audit') ──► C
 | [ADR-010](adr/ADR-010-rotation-knows-its-files-by-name.md) | Rotation knows its files by name (amends ADR-005) |
 | [ADR-011](adr/ADR-011-a-buffer-holds-data-not-objects.md) | A buffer holds data, not objects (completes ADR-001 and ADR-006) |
 | [SPEC-001](spec/SPEC-001-logging.md) | Component specification |
+| [QD-V4120-COMPLIANCE](quality/QD-V4120-COMPLIANCE.md) | Gate results of 5.4.0 against Specification 4.12.0 |
 | [QD-V4110-COMPLIANCE](quality/QD-V4110-COMPLIANCE.md) | Gate results of 5.3.0 against Specification 4.11.0 |
 | [QD-V480-COMPLIANCE](quality/QD-V480-COMPLIANCE.md) | Measured gate results of 5.1.0 against Specification 4.8.1 |
 | [QD-V460-COMPLIANCE](quality/QD-V460-COMPLIANCE.md) | Quality record against Specification 4.6 |

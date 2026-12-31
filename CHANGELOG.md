@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [5.4.0] — 2026-12-31
+
 ### Security
 
 - `BufferedHandler` holds the data of the log call, not the objects and PHP references
@@ -30,6 +32,8 @@ follows [Semantic Versioning](https://semver.org/).
   stay what they are. The README names it under *Compatibility*.
 - An entry with an object that cannot be read is reported to `onFailure` in the log call,
   with the cause, instead of when the buffer writes.
+- The package declares KaririCode Specification 4.12.0 (`extra.kariricode.spec`), and its
+  quality record is [QD-V4120-COMPLIANCE](docs/quality/QD-V4120-COMPLIANCE.md).
 
 ### Documentation
 
