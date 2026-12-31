@@ -360,6 +360,20 @@ final class ContextNormalizerTest extends TestCase
         self::assertSame(['__class' => 'stdClass', 'a' => 1, 'list' => $list, 'cut' => '[max items reached]'], new ContextNormalizer()->normalize($object));
     }
 
+    /** A client can send such a map, with the name of a class that the application has loaded. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theClassOfAMapIsNoItemHoweverLongTheMapIs(): void
+    {
+        $fields = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 12_000)), range(1, 12_000));
+        $written = ['__class' => 'stdClass'] + array_slice(array: $fields, offset: 0, length: 10_000) + ['k10001' => '[max items reached]'];
+        $normalizer = new ContextNormalizer();
+
+        self::assertSame($written, $normalizer->normalize(['__class' => 'stdClass'] + $fields));
+        self::assertSame($written, $normalizer->normalize($fields + ['__class' => 'stdClass']), 'also where the class comes last');
+        self::assertSame($written, $normalizer->normalize((object) $fields), 'as for the object itself');
+    }
+
     #[Test]
     #[Group('fail-closed')]
     public function theFramesAndCausesOfExceptionsAreItemsToo(): void

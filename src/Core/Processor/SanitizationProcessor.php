@@ -32,7 +32,9 @@ use KaririCode\Logging\ValueObject\LogEntry;
  * Preconditions: `additionalFields` are compared the same way. Arrays and
  * objects nested deeper than 32 levels are replaced whole, and so are those
  * after the first 10,000 items of the context or of the extra fields, which
- * counts the elements and properties of every level.
+ * counts the elements and properties of every level. Of a longer array only
+ * the first 10,001 items go on: a record has 10,000. An object that has more
+ * fields goes on as an array of as many, where this processor reads objects.
  *
  * Thread-safety: immutable.
  *

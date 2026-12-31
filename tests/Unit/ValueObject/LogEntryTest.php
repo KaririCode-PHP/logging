@@ -7,6 +7,7 @@ namespace KaririCode\Logging\Tests\Unit\ValueObject;
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\ValueObject\LogEntry;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -113,6 +114,16 @@ final class LogEntryTest extends TestCase
         $entry = Entries::at(message: '{ratio} {highest} {lowest}', context: ['ratio' => \NAN, 'highest' => \INF, 'lowest' => -\INF]);
 
         self::assertSame('NAN INF -INF', $entry->interpolatedMessage());
+    }
+
+    /** The body of a request can be the context itself, with as many fields as a client sends. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theFirstTenThousandValuesFillPlaceholders(): void
+    {
+        $body = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 12_000)), range(1, 12_000));
+
+        self::assertSame('1 10000 {k10001}', Entries::at(message: '{k1} {k10000} {k10001}', context: ['list' => []] + $body)->interpolatedMessage(), 'a list fills none');
     }
 
     #[Test]

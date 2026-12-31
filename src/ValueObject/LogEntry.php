@@ -55,6 +55,9 @@ use Stringable;
  */
 final readonly class LogEntry
 {
+    /** As many as the items of a context that a record has. */
+    private const int MAX_PLACEHOLDERS = 10_000;
+
     /**
      * @param array<array-key, mixed> $context the caller's context, kept as given
      * @param array<array-key, mixed> $extra   fields added by processors
@@ -141,7 +144,8 @@ final readonly class LogEntry
     /**
      * The message with each `{key}` placeholder replaced by the context
      * value cast to string (PSR-3 §1.2): strings, numbers, booleans, null
-     * and Stringable objects; other values leave their placeholder.
+     * and Stringable objects; other values leave their placeholder. Only
+     * the first 10,000 values that can fill one are read.
      */
     public function interpolatedMessage(): string
     {
@@ -152,6 +156,11 @@ final readonly class LogEntry
             if ($value === null || is_scalar($value) || $value instanceof Stringable) {
                 // PHP 8.5 warns when it casts NAN; this is the text the cast gives.
                 $replacements['{' . $key . '}'] = is_float($value) && is_nan($value) ? 'NAN' : (string) $value;
+
+                // The body of a request can be the context, and has as many fields as a client sends.
+                if (count($replacements) === self::MAX_PLACEHOLDERS) {
+                    break;
+                }
             }
         }
 

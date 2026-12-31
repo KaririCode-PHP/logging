@@ -7,6 +7,7 @@ namespace KaririCode\Logging\Core\Processor;
 use KaririCode\Logging\Contract\Processor;
 use KaririCode\Logging\Exception\ConfigurationException;
 use KaririCode\Logging\Core\Formatter\StackFrame;
+use KaririCode\Logging\Core\Redaction\ContextStart;
 use KaririCode\Logging\ValueObject\LogEntry;
 use Throwable;
 
@@ -19,7 +20,9 @@ use Throwable;
  * "exception" with a structure every formatter writes the same way:
  * class, message, code, file, line, at most `maxTraceDepth` frames, and
  * the chain of previous exceptions up to `maxPreviousDepth` when
- * `includePrevious` is on. Entries without an exception pass unchanged.
+ * `includePrevious` is on. Entries without an exception pass unchanged. Of a
+ * context with more than 10,001 fields, the first ones and the exception
+ * stay: a record has 10,000 items.
  *
  * Preconditions: `maxTraceDepth` and `maxPreviousDepth` are 0 or more;
  * ConfigurationException otherwise.
@@ -68,7 +71,9 @@ final readonly class ExceptionProcessor implements Processor
         /** @var mixed $exception Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
         $exception = $entry->context['exception'] ?? null;
 
-        return $exception instanceof Throwable ? $entry->withContext(['exception' => $this->structure($exception, 0)]) : $entry;
+        return $exception instanceof Throwable
+            ? $entry->withReplacedContext(array_replace(ContextStart::ofArray($entry->context), ['exception' => $this->structure($exception, 0)]))
+            : $entry;
     }
 
     /** @return array<string, mixed> */

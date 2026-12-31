@@ -383,6 +383,52 @@ final class SanitizationProcessorTest extends TestCase
         self::assertSame(['host' => ['name' => 'web', 'token' => '***']], $entry->extra, 'the extra fields have their own items');
     }
 
+    /** A client chooses how long the lists of a body are, and a copy of all of them could take the memory of the process. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function anArrayPastTenThousandItemsIsCutAndTheFieldsAfterItStay(): void
+    {
+        $entry = new SanitizationProcessor()->process(Entries::at(context: ['list' => range(1, 12_000), 'id' => 7, 'password' => 'p']));
+
+        self::assertSame(['list' => range(1, 10_001), 'id' => 7, 'password' => '***'], $entry->context);
+    }
+
+    /** The fields that were not read may hold a name of the application, so the object cannot go on as it is. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function anObjectPastTenThousandFieldsIsReplacedByTheFirstOnes(): void
+    {
+        $fields = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 10_000)), range(1, 10_000));
+        $kept = (object) $fields;
+        $cut = (object) ($fields + ['name' => 'Ana', 'iban' => 'DE89']);
+
+        $entry = new SanitizationProcessor(['iban'])->process(Entries::at(context: ['kept' => $kept], extra: ['cut' => $cut]));
+
+        self::assertSame(['kept' => $kept], $entry->context, 'ten thousand fields are read');
+        self::assertSame(['cut' => ['__class' => 'stdClass'] + $fields + ['name' => 'Ana']], $entry->extra);
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function lengthsAroundTheLimit(): iterable
+    {
+        foreach ([9_998, 9_999, 10_000, 10_001, 10_002, 12_000] as $length) {
+            yield "{$length} items" => [$length];
+        }
+    }
+
+    #[DataProvider('lengthsAroundTheLimit')]
+    #[Test]
+    public function theRecordIsTheOneThatTheFormatterWritesOfTheWholeContext(int $length): void
+    {
+        $fields = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, $length)), range(1, $length));
+
+        foreach ([['list' => range(1, $length), 'id' => 7], ['object' => (object) $fields, 'id' => 7], $fields] as $context) {
+            $entry = Entries::at(context: $context);
+
+            self::assertSame(new JsonFormatter()->format($entry), new JsonFormatter()->format(new SanitizationProcessor(['iban'])->process($entry)));
+        }
+    }
+
     /** Each level holds the one below twice, so the data written for the last one is found again on 2^25 paths. */
     #[Test]
     #[Group('fail-closed')]

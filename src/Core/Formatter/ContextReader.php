@@ -8,9 +8,11 @@ use BackedEnum;
 use Closure;
 use DateTimeInterface;
 use KaririCode\Logging\Attribute\SensitiveField;
+use KaririCode\Logging\Core\Redaction\ContextStart;
 use KaririCode\Logging\Core\Redaction\SensitiveNames;
 use ReflectionObject;
 use ReflectionProperty;
+use stdClass;
 use Stringable;
 use Throwable;
 use UnitEnum;
@@ -169,6 +171,8 @@ final readonly class ContextReader
         // The data of an object that a processor or a buffer read: its class is no item and has no level, as in properties().
         if (isset($items['__class']) && is_string($items['__class']) && class_exists($items['__class'], autoload: false)) {
             $normalized['__class'] = $items['__class'];
+            // Without the class, these are one more than can be written: unset() alone would copy an array of any length.
+            $items = array_slice(array: $items, offset: 0, length: self::MAX_ITEMS + 2, preserve_keys: true);
             unset($items['__class']);
         }
 
@@ -213,7 +217,7 @@ final readonly class ContextReader
     /**
      * @param array<int, true> $visiting
      *
-     * @return array<string, mixed>|string
+     * @return array<array-key, mixed>|string
      */
     private function properties(object $value, int $depth, array &$visiting, int &$left): array|string
     {
@@ -224,6 +228,50 @@ final readonly class ContextReader
         }
 
         $visiting[$id] = true;
+        $fields = $value::class === stdClass::class
+            ? $this->decoded(value: $value, depth: $depth, visiting: $visiting, left: $left)
+            : $this->declared(value: $value, depth: $depth, visiting: $visiting, left: $left);
+        unset($visiting[$id]);
+
+        return $fields;
+    }
+
+    /**
+     * What json_decode() or a cast made: nothing in it is declared, and it has as many fields as a client sent.
+     *
+     * @param array<int, true> $visiting
+     *
+     * @return array<array-key, mixed>
+     */
+    private function decoded(stdClass $value, int $depth, array &$visiting, int &$left): array
+    {
+        $fields = ['__class' => stdClass::class];
+
+        /** @var mixed $field Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
+        foreach (ContextStart::ofObject($value) as $name => $field) {
+            if ($left-- <= 0) {
+                $fields[$name] = self::CUT;
+
+                break;
+            }
+
+            $fields[$name] = match (true) {
+                $this->sensitive->contains((string) $name) => '***',
+                $this->deferred => $this->held(value: $field, depth: $depth + 1, visiting: $visiting, left: $left),
+                default => $this->walk(value: $field, depth: $depth + 1, visiting: $visiting, left: $left),
+            };
+        }
+
+        return $fields;
+    }
+
+    /**
+     * @param array<int, true> $visiting
+     *
+     * @return array<string, mixed>
+     */
+    private function declared(object $value, int $depth, array &$visiting, int &$left): array
+    {
         $fields = ['__class' => $value::class];
 
         foreach ((new ReflectionObject($value))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
@@ -241,8 +289,6 @@ final readonly class ContextReader
                 ? $this->held(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting, left: $left)
                 : $this->walk(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting, left: $left));
         }
-
-        unset($visiting[$id]);
 
         return $fields;
     }

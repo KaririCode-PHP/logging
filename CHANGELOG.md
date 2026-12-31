@@ -17,6 +17,12 @@ follows [Semantic Versioning](https://semver.org/).
   name; inside an object, under a name that is not built in, such as those that you add
   to `SanitizationProcessor`. A value changed in between could be written as changed.
   Update if your application uses a buffer.
+- A log call copies the first 10,001 items of an array or object at most, however large the
+  body is that a client sent (CWE-770, [ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+  Before, `SanitizationProcessor` copied the longer arrays, a formatter made an object of
+  reflection for each field of what `json_decode()` returns, and `ExceptionProcessor` and
+  `interpolate` made a copy of every field of the context. A body of 1.1 MB could end a
+  process that has 128 MB. Update if your application logs what clients send.
 
 ### Fixed
 
@@ -39,6 +45,12 @@ follows [Semantic Versioning](https://semver.org/).
   A long text that an object gives counts as items of the context too, one for each 800
   bytes, so such texts take 8 MB at most. Where they do not fit, they are cut at 10,000
   characters, as a formatter does by default.
+- `SanitizationProcessor` passes on the first 10,001 items of a longer array, and an object
+  with more fields as an array of as many when you give it names. `ExceptionProcessor` keeps
+  as many fields of the context, and the exception. No record changes: one has 10,000 items.
+  A handler of yours got all of them. The README names it under *Compatibility*.
+- `LogEntry::interpolatedMessage()` fills placeholders with the first 10,000 values of the
+  context that can fill one.
 - An entry that a buffer would hold, with an object that cannot be read, is reported to
   `onFailure` in the log call, with the cause, instead of when the buffer writes. One that
   makes the buffer write is reported as not written, without the cause, as in 5.3.0.

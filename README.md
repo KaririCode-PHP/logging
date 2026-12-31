@@ -274,8 +274,9 @@ sensitive name is written as `***`, and so is such a key in an array that the ob
 holds, at any depth. The names you add to `SanitizationProcessor` apply there too: an
 object that holds one reaches the handlers as an array of its redacted public data.
 The processor reads 10,000 items of the context, and as many of the extra fields;
-nested values after them reach the handlers as `***`. An array that holds itself
-through a PHP reference is written once, then as `[circular array]`.
+nested values after them reach the handlers as `***`, and a longer array or object is
+cut. An array that holds itself through a PHP reference is written once, then as
+`[circular array]`.
 Mark every other property that must never be logged:
 
 ```php
@@ -464,7 +465,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.12.0 §32.3). The 11 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.12.0 §32.3). The 12 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 5.3.0 makes five exceptions. The first three are for security, and the others correct wrong results:
 
@@ -476,9 +477,10 @@ The 52 public types tagged `@api` are covered: within 5.x, a release does not re
 
 They did not wait for 6.0, because until then one log entry could take the memory of a process, a secret inside an object could be written, and values and entries could be lost without a report.
 
-5.4.0 makes one more, for security and to correct a wrong result:
+5.4.0 makes two more for security, and the first also corrects a wrong result:
 
 - Behind a `BufferedHandler`, data takes the place of the objects of an entry: their text, cut at 10,000 characters where it is too long for the copy, or an array of their redacted public properties with the class under `__class`; a resource becomes a text such as `resource(stream)`. Exceptions, enums and dates stay what they are. A handler of yours gets this data, with at most 10,000 items of the context and as many of the extra fields, and so does your `onFailure` callback for an entry that the buffer held and lost. In 5.3.0 both got the objects, with all that the application had changed in them since the log call and no redaction had seen. If one of them needs something else of an object, let a processor put that into the context. A callback has to take the array as well: what it throws is ignored, so a method call on the array would hide the loss ([ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)).
+- `SanitizationProcessor` passes on the first 10,001 items of an array that has more. When you give it names, an object with more fields goes on as an array of as many, with its class under `__class`. `ExceptionProcessor` keeps as many fields of the context, and the exception. In 5.3.0 a handler of yours got all of them. No record changes, because a record has 10,000 items. If your handler needs a longer list, let a processor that runs before these put the part that it needs into the context. This did not wait for 6.0, because the body of one request could end the process that logged it ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
 
 ## Upgrading
 

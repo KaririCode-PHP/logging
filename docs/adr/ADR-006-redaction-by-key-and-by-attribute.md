@@ -95,3 +95,37 @@ entry could take the memory of a process, and a secret inside an object could be
 written. The limit is fixed: an application logs a part of a larger context. A
 processor that needs the object runs before `SanitizationProcessor`, and a
 handler takes the array as well.
+
+## Amendment — 5.4.0 (2026-12-31)
+
+The limit of 10,000 items held for what was written, and not for the memory that it
+took to get there. The redaction went through every item of a list and copied the
+list to put its marker in place of the later ones. For an object, it and the
+formatter had PHP make an object of reflection for each field. An application that
+logged the body of a request could therefore lose the process: with 5.3.0 and the
+limit of 128 MB, a body of 1.1 MB was enough.
+
+- An array with more items is cut after 10,001 of them, before anything else reads
+  it. One more than a record has stays, because the formatter writes
+  `[max items reached]` in its place.
+- The fields of a `stdClass` are read one by one, without reflection, up to the same
+  number. `json_decode()` makes such objects, with as many fields as a client sends.
+  An object of another class is still read by reflection, because its author chose the
+  properties. This does not hold for a class with `#[AllowDynamicProperties]` that an
+  application fills with the names that a client sent.
+- `SanitizationProcessor` replaces an object by what it read of it when more fields
+  are left, since one of them may have a sensitive name.
+- The cut is made for each array and object by itself. A field after a long list,
+  such as a request ID, still reaches the handlers.
+
+For a body with 300,000 items in one list or object, a log call adds up to 6 MB to the
+memory of the process, and as much for one with ten times as many. The worst body that
+was tried, with 40,000 fields at each of 40 levels, adds 43 MB. The records stay the
+same. A handler of an application gets no more than 10,001 items of one array, which the
+README names under *Compatibility*.
+
+| Alternative | Why not |
+|---|---|
+| Copy only what changes | one copy of the list is left, and a body of 8 MB can hold a list whose copy takes 67 MB |
+| Cut the whole context where the 10,000 items end | the fields after a long list would no longer reach the handlers |
+| Replace a longer array by the marker | hides the items that a record had until now |

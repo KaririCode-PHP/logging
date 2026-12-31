@@ -97,7 +97,8 @@ item and has no level. `SanitizationProcessor` redacts the arrays of context and
 extra and, when it was given additional names, the objects in them: one
 that holds a sensitive name is replaced by its redacted public data. It
 reads 10,000 items of each and replaces later nested values with its
-marker; an array found below itself through a reference is named.
+marker; an array, or an object that it reads, is cut after 10,001 items; an
+array found below itself through a reference is named.
 
 ## 7. Handlers and Sinks
 
@@ -189,12 +190,12 @@ value are deprecated until 6.0.0.
 | src/Exception | 6 |
 | src/Core/Formatter | 7 |
 | src/Core/Handler | 10 |
-| src/Core/Redaction | 2 |
+| src/Core/Redaction | 3 |
 | src/Integration | 4 |
 | src/Core/Processor | 6 |
 | src/Core/Sampler | 4 |
 | src/Core/Sink | 5 |
 | src/ValueObject | 5 |
-| tests/Unit | 36, of which 9 are doubles |
-| tests/Integration | 3 |
+| tests/Unit | 37, of which 9 are doubles |
+| tests/Integration | 4 |
 | tests/Conformance | 6 |
