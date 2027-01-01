@@ -5,9 +5,9 @@
       "repository": "KaririCode-PHP/devkit",
       "slug": "devkit",
       "pr": 145,
-      "revision": "48cb18305af5745663fc062de14aaa567343454f",
-      "tree": "2fba9fb02cb1840a6b393aa65076da817e60bb81",
-      "source_sha256": "560393f166539db3482df090a607c485da7e1912ceab54239c7df65d4647cb34",
+      "revision": "c364880fb12e7a80dc66920e26bf8ab24e037e62",
+      "tree": "4cb64025f400e03098812ad935a5446aed7119b9",
+      "source_sha256": "b3c12fe414ad24b1249621f4ec19d38285de0dd87161b55d11806415dfb301e8",
       "config_sha256": "b703af954518c72d69eab9cf33c8060a2964c374592fc427b7d09c12248dc71d"
     }
   ]
