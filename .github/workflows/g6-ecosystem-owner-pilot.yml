@@ -27,12 +27,12 @@ env:
   KCODE_BUNDLE_SHA256: 'e326679a4f6493a8ec82fbe7e7dc3b9682a2345cba3b11b306b6bfb13923bd0c'
   KCODE_VERSION: '1.15.0'
   KCODE_SHA256: '27d68088e0d467b7c1f2a3349dab10608198415d88ef086192c7b56169a1bc9a'
-  MANIFEST_SHA256: '7b0147de465c0959046c63e09b51a9fa49eaf5838a364fc2a04a4b7748c0ea18'
+  MANIFEST_SHA256: '46e5336c9a75f059cb6d7b4d9bb970c794e2170967a6821f001179ffe4b74465'
 
 jobs:
   prepare:
     name: Validate exact candidate matrix and owner-document hashes
-    if: github.event.pull_request.head.repo.full_name == 'KaririCode-PHP/logging' && github.event.pull_request.head.ref == 'owner/g6-devkit-2.0.0' && github.event.pull_request.base.ref == 'main'
+    if: github.event.pull_request.head.repo.full_name == 'KaririCode-PHP/logging' && github.event.pull_request.head.ref == 'owner/g6-devkit-2.1.0' && github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
