@@ -134,10 +134,11 @@ they are inside an object too, so an exception there is no longer cut one level
 earlier.
 
 A channel without a buffer no longer pays for this decision: an array reaches the
-loop over its items in one call less, and the lane `logging-log` counts 0.5% fewer
-instructions than in 5.3.0 (106,349,456 against 106,871,931 with OPcache, and
+loop over its items in one call less. With that, the lane `logging-log` counted 0.5%
+fewer instructions than in 5.3.0 (106,349,456 against 106,871,931 with OPcache, and
 88,644,048 against 89,094,575 with the JIT, on one build of PHP 8.4.28 with
-Valgrind 3.22.0).
+Valgrind 3.22.0). `Escaper` changed after this measurement; the changelog has the
+figures of 5.4.0.
 
 **A buffer also writes once its entries take about 8 MB.** The objects that a buffer
 held until 5.3.0 belonged to the application, and all its entries could share them. A
@@ -167,8 +168,7 @@ A held entry has these effects too:
 
 - `onFailure` gets the same data as a handler, for an entry that the buffer held and lost.
 - A placeholder that names a closure or a resource is filled with its text. A handler
-  that writes at once leaves the placeholder. One that names an object whose text was cut
-  gets the cut text, where a handler that writes at once fills in all of it.
+  that writes at once leaves the placeholder.
 - A context that has more than 10,000 items together with its long texts is read twice, so
   an object that gives its text only once, such as the body of a request that cannot be
   rewound, is written empty. One of 5 MB beside 4,000 rows is enough.

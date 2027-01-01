@@ -6,7 +6,10 @@ namespace KaririCode\Logging\Tests\Unit\ValueObject;
 
 use KaririCode\Logging\Enum\LogLevel;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
+use KaririCode\Logging\Tests\Unit\Double\Text;
+use KaririCode\Logging\Tests\Unit\Double\Unreadable;
 use KaririCode\Logging\ValueObject\LogEntry;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -113,6 +116,61 @@ final class LogEntryTest extends TestCase
         $entry = Entries::at(message: '{ratio} {highest} {lowest}', context: ['ratio' => \NAN, 'highest' => \INF, 'lowest' => -\INF]);
 
         self::assertSame('NAN INF -INF', $entry->interpolatedMessage());
+    }
+
+    #[Test]
+    public function aPlaceholderIsFilledUnderAnyNameWithoutBraces(): void
+    {
+        $context = ['user id' => 7, 'ação' => 'paga', 3 => 'three', '' => 'empty', 'a.b' => '{user id}'];
+
+        self::assertSame('7 paga three empty {user id}', Entries::at(message: '{user id} {ação} {3} {} {a.b}', context: $context)->interpolatedMessage(), 'a value is not read again');
+        self::assertSame('{7 {open', Entries::at(message: '{{user id} {open', context: $context)->interpolatedMessage());
+    }
+
+    #[Test]
+    public function onlyTheValuesThatTheMessageNamesAreRead(): void
+    {
+        $body = array_fill_keys(range(1, 12_000), 'x');
+        $context = $body + ['ledger' => new Unreadable(new \RuntimeException('the ledger is closed')), 'id' => 7];
+
+        self::assertSame('Request 7 failed', Entries::at(message: 'Request {id} failed', context: $context)->interpolatedMessage());
+    }
+
+    #[Test]
+    public function anObjectGivesItsTextOnceForAllItsPlaceholders(): void
+    {
+        $body = new class implements \Stringable {
+            private int $read = 0;
+
+            public function __toString(): string
+            {
+                return 'read ' . ++$this->read;
+            }
+        };
+
+        self::assertSame('read 1 and read 1', Entries::at(message: '{body} and {body}', context: ['body' => $body])->interpolatedMessage());
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aValueIsCutInTheMessageAsInTheContext(): void
+    {
+        $whole = '»' . str_repeat('é', 9_999);
+        $context = ['whole' => $whole, 'long' => $whole . 'é', 'text' => new Text(20_000)];
+
+        self::assertSame($whole, Entries::at(message: '{whole}', context: $context)->interpolatedMessage());
+        self::assertSame($whole . '...[truncated]', Entries::at(message: '{long}', context: $context)->interpolatedMessage());
+        self::assertSame(10_000 + strlen('...[truncated]'), strlen(Entries::at(message: '{text}', context: $context)->interpolatedMessage()));
+    }
+
+    /** A message can hold what a client sent, such as the name of an unknown field, and repeat a placeholder in it. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theFirstHundredPlaceholdersWithAValueAreFilled(): void
+    {
+        $entry = Entries::at(message: str_repeat('{none}{list}{x}', 102), context: ['x' => 'y', 'list' => [1]]);
+
+        self::assertSame(str_repeat('{none}{list}y', 100) . str_repeat('{none}{list}{x}', 2), $entry->interpolatedMessage());
     }
 
     #[Test]

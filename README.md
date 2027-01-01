@@ -274,8 +274,9 @@ sensitive name is written as `***`, and so is such a key in an array that the ob
 holds, at any depth. The names you add to `SanitizationProcessor` apply there too: an
 object that holds one reaches the handlers as an array of its redacted public data.
 The processor reads 10,000 items of the context, and as many of the extra fields;
-nested values after them reach the handlers as `***`. An array that holds itself
-through a PHP reference is written once, then as `[circular array]`.
+nested values after them reach the handlers as `***`, and a longer array is cut, as is
+a longer object when you gave the processor names. An array that holds itself through a
+PHP reference is written once, then as `[circular array]`.
 Mark every other property that must never be logged:
 
 ```php
@@ -312,13 +313,15 @@ instead of the caller.
 | Formatter | Output |
 |---|---|
 | `JsonFormatter` | one JSON object per line; invalid UTF-8 becomes U+FFFD, and a value JSON cannot encode becomes a marker instead of losing the entry |
-| `LineFormatter` | `[time] channel.LEVEL: message {context} {extra} [trace:id]`; `interpolate` fills PSR-3 placeholders |
+| `LineFormatter` | `[time] channel.LEVEL: message {context} {extra} [trace:id]`; `interpolate` fills PSR-3 placeholders: the first 100 that have a value, with up to 10,000 characters of each |
 | `LogfmtFormatter` | `ts=… level=info channel=app msg="…" user.id=7`; a context key never replaces a record field or another key |
 
 `ContextNormalizer` prepares the values for all three: dates as RFC 3339, enums by
 value or name, objects by their public properties, cycles by name. It cuts nesting
 at `maxDepth`, strings at `maxStringLength`, and the context and the extra fields
-at 10,000 items each, counting every level and the frames of exceptions.
+at 10,000 items each, counting every level and the frames of exceptions. The value
+under `exception` has 10,000 of its own where the others leave too few, so the body
+of a request beside it, however long, does not hide what failed.
 
 Control characters, line and paragraph separators and bidi controls are
 written as escapes in every format, so `"paid\n[2026-11-28] app.INFO:
@@ -410,7 +413,7 @@ trace instead of an invented one.
 - A channel built in code redacts only when you give it a `SanitizationProcessor`; one built from configuration always does ([ADR-009](docs/adr/ADR-009-redaction-is-not-optional-in-configuration.md)).
 - Redaction works by key name and by attribute: a secret under an unrelated name or inside a message is missed, and redaction by value pattern (card numbers, JWTs) is left to applications ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
 - Rotation knows its files by name, `<base>-<date>.log` in its own date format. It deletes no file with another name, but it cannot tell who wrote a file of that name: those of another program are counted and deleted like its own. Give each rotating handler a directory or a base name that nothing else uses ([ADR-010](docs/adr/ADR-010-rotation-knows-its-files-by-name.md)). It follows the date, never the size of the file.
-- An unbuffered write happens in the log call, and a buffer writes its whole batch in one call: the log call that fills it or that brings an error, `close()`, or its destructor. A collector that does not answer can hold that call for up to the `timeout` of `SocketSink` for each record: with the defaults, a batch of 50 can wait 50 times 5 seconds. A write that succeeds does not prove that the record arrived: over UDP nothing tells, and over TCP the first record after the collector closed the connection is lost without a report.
+- An unbuffered write happens in the log call, and a buffer writes its whole batch in one call: the log call that fills it or that brings an error, `close()`, or its destructor. A collector that does not answer can hold that call for up to the `timeout` of `SocketSink` for each record: with the defaults, a batch of 50 can wait 50 times 5 seconds. A write that succeeds does not prove that the record arrived: over UDP nothing tells, and over TCP the first record after the collector closed the connection is lost without a report. Over UDP, a record of more than 65,507 bytes is not sent, and `onFailure` gets it. A client can make one that long with the body of its request, so use TCP or a Unix socket for what clients send.
 - `BufferedHandler` holds entries in memory: a process that is killed, or that runs out of memory, loses them without a report. Each one is a copy of the data of the log call, up to 32 levels and 10,000 items of the context, or nine levels where there are more items, and as many of the extra fields. The buffer writes once its entries take about 8 MB, also when it is not full. What you change in your objects and arrays before the write is not written; a handler of yours that keeps entries by itself has to copy them ([ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)). An exception is not copied: a message that its class changes before the write is written as changed, and the arrays and objects that it holds do not count towards the 8 MB. Inside a wrapping handler of your own, a batch that fails in a log call reaches the failure callback once, with the entry that caused the write, and one that fails in `close()` or the destructor does not reach it.
 - A `BufferedHandler` belongs around a `FallbackHandler`, not inside it: the entries that a buffer inside held and lost reach the failure callback, not the fallback.
 - Samplers count and choose within one process: with ten workers, `AdaptiveSampler` allows ten times its target.
@@ -464,7 +467,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.12.0 §32.3). The 11 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 52 public types tagged `@api` are covered: within 5.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.12.0 §32.3). The 12 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 5.3.0 makes five exceptions. The first three are for security, and the others correct wrong results:
 
@@ -476,9 +479,13 @@ The 52 public types tagged `@api` are covered: within 5.x, a release does not re
 
 They did not wait for 6.0, because until then one log entry could take the memory of a process, a secret inside an object could be written, and values and entries could be lost without a report.
 
-5.4.0 makes one more, for security and to correct a wrong result:
+5.4.0 makes three more for security, and the first also corrects a wrong result:
 
 - Behind a `BufferedHandler`, data takes the place of the objects of an entry: their text, cut at 10,000 characters where it is too long for the copy, or an array of their redacted public properties with the class under `__class`; a resource becomes a text such as `resource(stream)`. Exceptions, enums and dates stay what they are. A handler of yours gets this data, with at most 10,000 items of the context and as many of the extra fields, and so does your `onFailure` callback for an entry that the buffer held and lost. In 5.3.0 both got the objects, with all that the application had changed in them since the log call and no redaction had seen. If one of them needs something else of an object, let a processor put that into the context. A callback has to take the array as well: what it throws is ignored, so a method call on the array would hide the loss ([ADR-011](docs/adr/ADR-011-a-buffer-holds-data-not-objects.md)).
+- `SanitizationProcessor` passes on the first 10,003 items of an array that has more, the context included, and the exception wherever it stands. When you give it names, an object with more than 10,000 fields goes on as an array of as many at most, with its class under `__class`. `ExceptionProcessor` keeps as many fields of the context. In 5.3.0 a handler of yours got all of them. A record has 10,000 items, so it stays the same, except that a placeholder of `interpolate` is not filled from a later field of the context. When the context itself is what a client sent, later processors, samplers and handlers do not get the fields after the first 10,003. Put your own fields first, and log the body after them under a key of its own: `['id' => $id, 'body' => $body]`. Of what follows 10,000 items, the record has only the exception. If your handler needs a longer list, let a processor that runs before these put the part that it needs into the context ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+- `LogEntry::interpolatedMessage()`, and with it `interpolate` of `LineFormatter`, fills the first 100 placeholders that have a value, and cuts each value at 10,000 characters. A placeholder with a brace in its name is not filled. In 5.3.0 it filled all of them with the whole values. If you need more of a text, take it from the context of the record, where `maxStringLength` of `ContextNormalizer` sets the length ([ADR-006](docs/adr/ADR-006-redaction-by-key-and-by-attribute.md)).
+
+They did not wait for 6.0, because until then a secret could be written after the redaction had run, and one request could end the process that logged it.
 
 ## Upgrading
 

@@ -95,3 +95,57 @@ entry could take the memory of a process, and a secret inside an object could be
 written. The limit is fixed: an application logs a part of a larger context. A
 processor that needs the object runs before `SanitizationProcessor`, and a
 handler takes the array as well.
+
+## Amendment — 5.4.0 (2026-12-31)
+
+The limit of 10,000 items held for what was written, and not for the memory that it
+took to get there. The redaction went through every item of a list and copied the
+list to put its marker in place of the later ones. For an object, it and the
+formatter had PHP make an object of reflection for each field. An application that
+logged the body of a request could therefore lose the process: with 5.3.0 and the
+limit of 128 MB, a body of 1.1 MB was enough.
+
+- An array with more items is cut after 10,003 of them, before anything else reads
+  it. Three more than a record has stay: one because the formatter writes
+  `[max items reached]` in its place, one because the exception of an entry is written
+  also where the limit falls on it, and one because the class of an object is no item.
+  A record would leave out the next field without a word otherwise.
+- The fields of a `stdClass` are read one by one, without reflection, up to the same
+  number. `json_decode()` makes such objects, with as many fields as a client sends.
+  An object of another class is still read by reflection, because its author chose the
+  properties. This does not hold for a class with `#[AllowDynamicProperties]` that an
+  application fills with the names that a client sent, nor for a `stdClass` that a cast
+  made of an array which the application keeps: the two share their fields, and PHP
+  copies all of them before it gives the first one.
+- `SanitizationProcessor` replaces an object with more than 10,000 fields by what it
+  read of it, since a field that it did not read may have a sensitive name.
+- The cut is made for each array and object by itself. A field after a long list,
+  such as a request ID, still reaches the handlers.
+- The value under `exception` has 10,000 items of its own where the others leave too
+  few, in the redaction and in the formatters. In 5.3.0, a body of 10,000 items before
+  it took its place: the samplers did not find the exception by which they keep an
+  entry, and the record did not say what failed. A client could hide its own failed
+  request that way (CWE-223). Where the limit falls on the exception, the field after it
+  has the mark.
+- `LogEntry::interpolatedMessage()` looks up the values that the message names. It
+  fills the first 100 placeholders that have one, with up to 10,000 characters of each.
+  An error message can hold text of a client, such as the name of an unknown field, and
+  this text can repeat a placeholder for a long value of the same request. With 5.3.0,
+  32 KB were enough to end a process.
+
+For a body with 300,000 items in one list or object, a log call adds up to 6 MB to the
+memory of the process, and as much for one with ten times as many. The worst body that
+was tried has 20,000 fields at each of 40 levels, once under `exception` and once beside
+it: decoded, it takes 286 MB, and a log call adds 65 MB. A record has 10,000 items, so it
+stays the same, except that the exception is always in it, and that a placeholder is not
+filled from a field that was cut. A handler of an application gets no more than 10,003
+items of one array, which the README names under *Compatibility*.
+
+| Alternative | Why not |
+|---|---|
+| Copy only what changes | one copy of the list is left, and a body of 8 MB can hold a list whose copy takes 67 MB |
+| Cut the whole context where the 10,000 items end | the fields after a long list would no longer reach the handlers |
+| Replace a longer array by the marker | hides the items that a record had until now |
+| Count the items of the exception before the others | cuts a body that is written whole now |
+| Put the exception first in the context | changes the order of the fields in every record |
+| Let the samplers choose before the processors run | a sampler of an application would get the entry before the redaction |

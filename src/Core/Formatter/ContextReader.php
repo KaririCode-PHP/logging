@@ -8,9 +8,11 @@ use BackedEnum;
 use Closure;
 use DateTimeInterface;
 use KaririCode\Logging\Attribute\SensitiveField;
+use KaririCode\Logging\Core\Redaction\ContextStart;
 use KaririCode\Logging\Core\Redaction\SensitiveNames;
 use ReflectionObject;
 use ReflectionProperty;
+use stdClass;
 use Stringable;
 use Throwable;
 use UnitEnum;
@@ -43,7 +45,7 @@ use UnitEnum;
  * Example: `(new ContextReader(maxDepth: 9, maxStringLength: 10_000))->read([\INF])`
  * is `['INF']`.
  *
- * References: RFC 3339; RFC 8259; ADR-005, ADR-006, ADR-011; CWE-770.
+ * References: RFC 3339; RFC 8259; ADR-005, ADR-006, ADR-011; CWE-223, CWE-770.
  *
  * @see https://cwe.mitre.org/data/definitions/770.html
  *
@@ -77,10 +79,14 @@ final readonly class ContextReader
         $visiting = [];
         $left = self::MAX_ITEMS;
 
+        if (!is_array($value)) {
+            return $this->walk(value: $value, depth: 0, visiting: $visiting, left: $left);
+        }
+
         // Straight to the items of an array: nearly every value is the context of an entry, and one call less is 0.8% of a log call.
-        return is_array($value)
-            ? $this->items(items: $value, depth: 0, visiting: $visiting, left: $left)
-            : $this->walk(value: $value, depth: 0, visiting: $visiting, left: $left);
+        $data = $this->items(items: $value, depth: 0, visiting: $visiting, left: $left);
+
+        return $left < 0 ? $this->withException($data, $value) : $data;
     }
 
     /**
@@ -94,7 +100,34 @@ final readonly class ContextReader
         $left = self::MAX_ITEMS;
         $data = $this->items(items: $fields, depth: 0, visiting: $visiting, left: $left);
 
-        return [$data, $left < 0];
+        return $left < 0 ? [$this->withException($data, $fields), true] : [$data, false];
+    }
+
+    /**
+     * What failed is in the record, however long the body is that a client sent: the exception has items of its own.
+     * A field that is left out is still announced by the mark.
+     *
+     * @param array<array-key, mixed> $data   what was read of the fields before the limit
+     * @param array<array-key, mixed> $fields
+     *
+     * @return array<array-key, mixed>
+     */
+    private function withException(array $data, array $fields): array
+    {
+        if (!isset($fields['exception'])) {
+            return $data;
+        }
+
+        // Where the exception was the first item over the limit, the mark goes to the field after it.
+        if (array_key_last($data) === 'exception') {
+            $next = array_find_key($fields, static fn(mixed $field, int|string $name): bool => !array_key_exists($name, $data));
+            $data += $next === null ? [] : [$next => self::CUT];
+        }
+
+        $visiting = [];
+        $left = self::MAX_ITEMS;
+
+        return array_replace($data, $this->items(items: ['exception' => $fields['exception']], depth: 0, visiting: $visiting, left: $left));
     }
 
     /**
@@ -169,6 +202,8 @@ final readonly class ContextReader
         // The data of an object that a processor or a buffer read: its class is no item and has no level, as in properties().
         if (isset($items['__class']) && is_string($items['__class']) && class_exists($items['__class'], autoload: false)) {
             $normalized['__class'] = $items['__class'];
+            // Cut first: unset() alone would copy an array of any length.
+            $items = ContextStart::ofArray($items);
             unset($items['__class']);
         }
 
@@ -213,7 +248,7 @@ final readonly class ContextReader
     /**
      * @param array<int, true> $visiting
      *
-     * @return array<string, mixed>|string
+     * @return array<array-key, mixed>|string
      */
     private function properties(object $value, int $depth, array &$visiting, int &$left): array|string
     {
@@ -224,6 +259,50 @@ final readonly class ContextReader
         }
 
         $visiting[$id] = true;
+        $fields = $value::class === stdClass::class
+            ? $this->decoded(value: $value, depth: $depth, visiting: $visiting, left: $left)
+            : $this->declared(value: $value, depth: $depth, visiting: $visiting, left: $left);
+        unset($visiting[$id]);
+
+        return $fields;
+    }
+
+    /**
+     * What json_decode() or a cast made: nothing in it is declared, and it has as many fields as a client sent.
+     *
+     * @param array<int, true> $visiting
+     *
+     * @return array<array-key, mixed>
+     */
+    private function decoded(stdClass $value, int $depth, array &$visiting, int &$left): array
+    {
+        $fields = ['__class' => stdClass::class];
+
+        /** @var mixed $field Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
+        foreach (ContextStart::ofObject($value) as $name => $field) {
+            if ($left-- <= 0) {
+                $fields[$name] = self::CUT;
+
+                break;
+            }
+
+            $fields[$name] = match (true) {
+                $this->sensitive->contains((string) $name) => '***',
+                $this->deferred => $this->held(value: $field, depth: $depth + 1, visiting: $visiting, left: $left),
+                default => $this->walk(value: $field, depth: $depth + 1, visiting: $visiting, left: $left),
+            };
+        }
+
+        return $fields;
+    }
+
+    /**
+     * @param array<int, true> $visiting
+     *
+     * @return array<string, mixed>
+     */
+    private function declared(object $value, int $depth, array &$visiting, int &$left): array
+    {
         $fields = ['__class' => $value::class];
 
         foreach ((new ReflectionObject($value))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
@@ -241,8 +320,6 @@ final readonly class ContextReader
                 ? $this->held(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting, left: $left)
                 : $this->walk(value: $property->getValue($value), depth: $depth + 1, visiting: $visiting, left: $left));
         }
-
-        unset($visiting[$id]);
 
         return $fields;
     }

@@ -23,6 +23,7 @@ use KaririCode\Logging\Core\Processor\MemoryProcessor;
 use KaririCode\Logging\Core\Processor\SanitizationProcessor;
 use KaririCode\Logging\Core\Processor\TimestampProcessor;
 use KaririCode\Logging\Core\Processor\TraceContextProcessor;
+use KaririCode\Logging\Core\Sampler\RateSampler;
 use KaririCode\Logging\Core\Sink\SocketSink;
 use KaririCode\Logging\Core\Sink\StreamSink;
 use KaririCode\Logging\Tests\Unit\Double\Temporary;
@@ -122,6 +123,33 @@ final class FullPipelineTest extends TestCase
         $written = (string) file_get_contents($this->directory . '/app.log');
         self::assertStringContainsString('/login', $written);
         self::assertStringNotContainsString($secret, $written);
+    }
+
+    /** A client chooses how long the body of its request is, and must not hide by it what failed (CWE-223). */
+    #[DataProvider('formatters')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function whatFailedIsInTheRecordHoweverLongTheBodyBesideItIs(Formatter $formatter): void
+    {
+        $handler = new StreamHandler(sink: new StreamSink($this->directory . '/app.log'), formatter: $formatter);
+
+        foreach ([$handler, new BufferedHandler($handler)] as $target) {
+            $logger = new ChannelLogger(
+                channel: 'shop',
+                handlers: [$target],
+                processors: [new ExceptionProcessor(), new SanitizationProcessor()],
+                sampler: new RateSampler(defaultRate: 0.0),
+            );
+            $logger->warning('Payment failed', ['body' => range(1, 10_000), 'exception' => new \RuntimeException('Card declined')]);
+            $logger->close();
+        }
+
+        $lines = (array) file($this->directory . '/app.log');
+        self::assertCount(2, $lines);
+
+        foreach ($lines as $line) {
+            self::assertMatchesRegularExpression('/max items reached.*RuntimeException.*Card declined/', (string) $line);
+        }
     }
 
     /**

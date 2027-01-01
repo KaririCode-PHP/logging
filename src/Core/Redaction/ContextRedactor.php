@@ -10,6 +10,7 @@ use KaririCode\Logging\Attribute\SensitiveField;
 use ReflectionObject;
 use ReflectionProperty;
 use ReflectionReference;
+use stdClass;
 use Stringable;
 use Throwable;
 use UnitEnum;
@@ -36,6 +37,8 @@ use UnitEnum;
  * properties of every level, with those of data written again counted
  * again; later ones are replaced whole, unread. Without this limit the work
  * would grow with the paths through the values, which has no practical end.
+ * An array or an object with more items is cut after 10,003 of them, so what
+ * it takes to redact an entry does not grow with the body of a request.
  *
  * Preconditions: one instance per entry; it remembers the objects it saw.
  *
@@ -47,7 +50,7 @@ use UnitEnum;
  * Example: `(new ContextRedactor(new SensitiveNames(), '***', false))->fields(['pin' => 1])`
  * is `['pin' => '***']`.
  *
- * References: ADR-006, ADR-009; OWASP ASVS 5.0 V16.2.5; CWE-532, CWE-770.
+ * References: ADR-006, ADR-009; OWASP ASVS 5.0 V16.2.5; CWE-223, CWE-532, CWE-770.
  *
  * @see https://cwe.mitre.org/data/definitions/532.html
  *
@@ -82,12 +85,28 @@ final class ContextRedactor
 
     /**
      * The context or the extra fields of the entry; each has its own items.
+     * Where the other fields leave too few for the exception, it has as many
+     * of its own, because a sampler and a formatter look for it.
      *
      * @param array<array-key, mixed> $fields
      *
      * @return array<array-key, mixed> $fields itself when nothing is redacted
      */
     public function fields(array $fields): array
+    {
+        $written = $this->withOwnItems($fields);
+
+        return $this->left <= 0 && isset($fields['exception'])
+            ? array_replace($written, $this->withOwnItems(['exception' => $fields['exception']]))
+            : $written;
+    }
+
+    /**
+     * @param array<array-key, mixed> $fields
+     *
+     * @return array<array-key, mixed> $fields itself when nothing is redacted
+     */
+    private function withOwnItems(array $fields): array
     {
         $this->left = self::MAX_ITEMS;
 
@@ -101,6 +120,7 @@ final class ContextRedactor
      */
     private function items(array $fields, int $depth): array
     {
+        $fields = count($fields) > self::MAX_ITEMS ? ContextStart::ofArray($fields) : $fields;
         $changed = [];
 
         /** @var mixed $value Psalm reports MixedAssignment for any mixed value, even one narrowed next (E-077) */
@@ -194,6 +214,20 @@ final class ContextRedactor
     /** @return array<array-key, mixed>|null the redacted data of the object, or null when there is nothing to redact */
     private function data(object $value, int $depth): ?array
     {
+        [$fields, $fixed] = $value::class === stdClass::class ? [ContextStart::ofObject($value), []] : $this->declared($value);
+        $written = $this->items($fields, $depth);
+
+        // With more fields than that, the object is replaced by the ones read here: a sensitive name may be among the others.
+        if ($written === $fields && array_diff_key($fixed, $fields) === [] && count($fields) <= self::MAX_ITEMS) {
+            return null;
+        }
+
+        return ['__class' => $value::class] + array_replace($written, $fixed);
+    }
+
+    /** @return array{array<array-key, mixed>, array<array-key, string>} the public properties by name, and the texts that replace some of them */
+    private function declared(object $value): array
+    {
         $held = [];
         $replaced = [];
 
@@ -201,15 +235,7 @@ final class ContextRedactor
             [$held[], $replaced[]] = $this->read($property, $value);
         }
 
-        $fields = array_replace([], ...$held);
-        $fixed = array_replace([], ...$replaced);
-        $written = $this->items($fields, $depth);
-
-        if ($written === $fields && array_diff_key($fixed, $fields) === []) {
-            return null;
-        }
-
-        return ['__class' => $value::class] + array_replace($written, $fixed);
+        return [array_replace([], ...$held), array_replace([], ...$replaced)];
     }
 
     /**

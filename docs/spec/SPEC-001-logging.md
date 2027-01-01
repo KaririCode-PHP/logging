@@ -21,7 +21,7 @@ src/
 │   ├── Formatter/ JsonFormatter, LineFormatter, LogfmtFormatter, ContextNormalizer; ContextReader, Escaper and StackFrame (internal)
 │   ├── Handler/   StreamHandler, RotatingFileHandler, FilterHandler, BufferedHandler, FallbackHandler, NullHandler; DeferredHandler, Delivery, EntryCopier and EntrySize (internal)
 │   ├── Processor/ TraceContext, Timestamp, Host, Memory, Exception, Sanitization
-│   ├── Redaction/ SensitiveNames, ContextRedactor (internal)
+│   ├── Redaction/ SensitiveNames, ContextRedactor and ContextStart (internal)
 │   ├── Sampler/   AlwaysSampler, RateSampler, AdaptiveSampler; AlwaysKept (internal)
 │   └── Sink/      StreamSink, SocketSink, StdoutSink, NullSink; StreamWriter (internal)
 ├── Enum/          LogLevel (pure)
@@ -66,7 +66,9 @@ src/
   keys win), `withReplacedContext()`/`withReplacedExtra()` replace,
   `withTrace()` sets the trace; `interpolatedMessage()` fills `{key}`
   placeholders with context values cast to string (strings, numbers,
-  booleans, null, Stringable).
+  booleans, null, Stringable), the first 100 that have a value, and cuts
+  each value at 10,000 characters; an object gives its text at most once
+  for each name.
 - `TraceContext`: W3C IDs (32 and 16 lowercase hex digits, not all
   zero), validated (2930, 2931); `generate()`; `fromTraceparent()` returns
   a child span of the header's span, or null for an unusable header
@@ -89,7 +91,10 @@ file:line, frames, previous), dates (RFC 3339 with milliseconds), enums,
 Stringable objects, other objects by public properties with
 `#[SensitiveField]` replaced, cycles named, strings cut at
 `maxStringLength`, nesting cut at `maxDepth`, array elements, properties,
-frames and causes cut at 10,000 for one value, INF and NaN as strings.
+frames and causes cut at 10,000 for one value, INF and NaN as strings. The
+value under `exception` has 10,000 of its own where the others leave too
+few. The first item over the limit reads `[max items reached]`; where that
+is the exception, the field after it does.
 Inside an object it writes `***` for every property and array key with a
 sensitive name. An array with a class under `__class` stands for an object
 that a processor or a buffer read, and is written like it: the class is no
@@ -97,7 +102,9 @@ item and has no level. `SanitizationProcessor` redacts the arrays of context and
 extra and, when it was given additional names, the objects in them: one
 that holds a sensitive name is replaced by its redacted public data. It
 reads 10,000 items of each and replaces later nested values with its
-marker; an array found below itself through a reference is named.
+marker; an array, or an object that it reads, is cut after 10,003 items; the
+value under `exception` always goes on, with items of its own as above; an
+array found below itself through a reference is named.
 
 ## 7. Handlers and Sinks
 
@@ -189,12 +196,12 @@ value are deprecated until 6.0.0.
 | src/Exception | 6 |
 | src/Core/Formatter | 7 |
 | src/Core/Handler | 10 |
-| src/Core/Redaction | 2 |
+| src/Core/Redaction | 3 |
 | src/Integration | 4 |
 | src/Core/Processor | 6 |
 | src/Core/Sampler | 4 |
 | src/Core/Sink | 5 |
 | src/ValueObject | 5 |
-| tests/Unit | 36, of which 9 are doubles |
-| tests/Integration | 3 |
+| tests/Unit | 37, of which 9 are doubles |
+| tests/Integration | 4 |
 | tests/Conformance | 6 |

@@ -38,8 +38,10 @@ final readonly class Escaper
 
     public static function text(string $text): string
     {
-        // ENT_SUBSTITUTE turns invalid UTF-8 into U+FFFD, as JSON_INVALID_UTF8_SUBSTITUTE does.
-        $valid = htmlspecialchars_decode(htmlspecialchars(string: $text, flags: ENT_NOQUOTES | ENT_SUBSTITUTE, encoding: 'UTF-8'), ENT_NOQUOTES);
+        // ENT_SUBSTITUTE turns invalid UTF-8 into U+FFFD, as JSON_INVALID_UTF8_SUBSTITUTE does. It copies the text twice, and nearly every text is valid.
+        $valid = mb_check_encoding($text, 'UTF-8')
+            ? $text
+            : htmlspecialchars_decode(htmlspecialchars(string: $text, flags: ENT_NOQUOTES | ENT_SUBSTITUTE, encoding: 'UTF-8'), ENT_NOQUOTES);
 
         return preg_replace_callback(pattern: self::UNSAFE, callback: static fn(array $match): string => self::escape($match[0]), subject: $valid) ?? $valid;
     }

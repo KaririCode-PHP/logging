@@ -161,6 +161,12 @@ final class ContextNormalizerTest extends TestCase
             new ContextNormalizer()->normalize($customer),
         );
         self::assertSame('private values are not written', $customer->password());
+
+        // The object that json_decode() makes declares nothing, so the names of its fields decide.
+        self::assertSame(
+            ['__class' => 'stdClass', 'name' => 'Ana', 'Password' => '***', 7 => 'x'],
+            new ContextNormalizer()->normalize((object) ['name' => 'Ana', 'Password' => 'p', 7 => 'x']),
+        );
     }
 
     #[Test]
@@ -358,6 +364,102 @@ final class ContextNormalizerTest extends TestCase
 
         $object = (object) ['a' => 1, 'list' => $list, 'cut' => 'x', 'dropped' => 'y'];
         self::assertSame(['__class' => 'stdClass', 'a' => 1, 'list' => $list, 'cut' => '[max items reached]'], new ContextNormalizer()->normalize($object));
+
+        $list = range(1, 9_997);
+        $normalized = new ContextNormalizer()->normalize(['list' => $list, 'customer' => new Customer(name: 'Ana', taxId: 'x', card: 'y')]);
+        self::assertSame(['list' => $list, 'customer' => ['__class' => Customer::class, 'referrer' => null, 'name' => '[max items reached]']], $normalized);
+    }
+
+    /** Whoever sends a long body must not hide what failed, so the exception of an entry does not share its items. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theExceptionOfAnEntryIsWrittenAfterTenThousandItems(): void
+    {
+        $exception = new \RuntimeException('Card declined');
+        $written = new ContextNormalizer()->normalize(['exception' => $exception]);
+        self::assertIsArray($written);
+        $list = range(1, 9_998);
+        $form = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 10_000)), range(1, 10_000));
+
+        $contexts = [
+            'its frames do not fit' => [['list' => $list, 'exception' => $exception], ['list' => $list] + $written],
+            'nothing fits' => [['list' => [...$list, 0, 0], 'exception' => $exception], ['list' => [...$list, 0, '[max items reached]']] + $written],
+            'its name comes too late' => [$form + ['cut' => 'x', 'exception' => $exception, 'dropped' => 'y'], $form + ['cut' => '[max items reached]'] + $written],
+            'a body has one of its own' => [['list' => [...$list, 0], 'body' => ['exception' => $exception]], ['list' => [...$list, 0], 'body' => '[max items reached]']],
+        ];
+
+        foreach ($contexts as $name => [$context, $expected]) {
+            self::assertSame($expected, new ContextNormalizer()->normalize($context), $name);
+        }
+
+        // It is one level deep there too: with this depth, its frames are left out in both.
+        $flat = new ContextNormalizer(maxDepth: 1);
+        $written = $flat->normalize(['exception' => $exception]);
+        self::assertIsArray($written);
+        self::assertSame($form + $written, $flat->normalize($form + ['exception' => $exception]));
+    }
+
+    #[Test]
+    public function theCausesOfAnExceptionAndTheirFramesAreItemsToo(): void
+    {
+        $exception = new \RuntimeException('Card declined', previous: new \LogicException('No funds'));
+        // The list and the exception, its cause, and the frames of both.
+        $items = 3 + 2 * count($exception->getTrace());
+
+        foreach ([10_000 => false, 10_001 => true] as $total => $cut) {
+            $record = (string) json_encode(new ContextNormalizer()->normalize(['list' => range(1, $total - $items), 'error' => $exception]));
+
+            self::assertSame($cut, str_contains($record, '[max items reached]'), "{$total} items");
+        }
+    }
+
+    /** A record never leaves out a field without saying so, also when the limit falls on the exception, which is written anyway. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theFieldAfterTheExceptionHasTheMarkWhenTheLimitFallsOnIt(): void
+    {
+        $failed = ['exception' => new \RuntimeException('Card declined')];
+        $written = new ContextNormalizer()->normalize($failed);
+        self::assertIsArray($written);
+        $list = ['list' => range(1, 9_999)];
+        $class = ['__class' => 'stdClass'];
+
+        $contexts = [
+            'fields follow it' => [$list + $failed + ['id' => 7, 'ip' => 'x'], $list + $written + ['id' => '[max items reached]']],
+            'none follows it' => [$list + $failed, $list + $written],
+            'only the class follows it' => [$list + $failed + $class, $class + $list + $written],
+            'the limit falls on the field before it' => [['list' => range(1, 9_998), 'a' => 1, 'b' => 2] + $failed + ['id' => 7], ['list' => range(1, 9_998), 'a' => 1, 'b' => '[max items reached]'] + $written],
+        ];
+
+        foreach ($contexts as $name => [$context, $expected]) {
+            self::assertSame($expected, new ContextNormalizer()->normalize($context), $name);
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theExceptionOfAnEntryHasTenThousandItemsToo(): void
+    {
+        $context = ['list' => range(1, 12_000), 'exception' => ['class' => 'x', 'password' => 'p', 'trace' => range(1, 12_000)]];
+
+        self::assertSame(
+            ['list' => [...range(1, 9_999), '[max items reached]'], 'exception' => ['class' => 'x', 'password' => 'p', 'trace' => [...range(1, 9_996), '[max items reached]']]],
+            new ContextNormalizer()->normalize($context),
+        );
+    }
+
+    /** A client can send such a map, with the name of a class that the application has loaded. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theClassOfAMapIsNoItemHoweverLongTheMapIs(): void
+    {
+        $fields = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 12_000)), range(1, 12_000));
+        $written = ['__class' => 'stdClass'] + array_slice(array: $fields, offset: 0, length: 10_000) + ['k10001' => '[max items reached]'];
+        $normalizer = new ContextNormalizer();
+
+        self::assertSame($written, $normalizer->normalize(['__class' => 'stdClass'] + $fields));
+        self::assertSame($written, $normalizer->normalize($fields + ['__class' => 'stdClass']), 'also where the class comes last');
+        self::assertSame($written, $normalizer->normalize((object) $fields), 'as for the object itself');
     }
 
     #[Test]

@@ -13,6 +13,7 @@ use KaririCode\Logging\Core\Processor\TimestampProcessor;
 use KaririCode\Logging\Core\Processor\TraceContextProcessor;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\ValueObject\TraceContext;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -37,6 +38,25 @@ final class ProcessorsTest extends TestCase
         self::assertIsArray($structure['previous']);
         self::assertSame('cause', $structure['previous']['message']);
         self::assertSame(9, $entry->context['order']);
+    }
+
+    /** The body of a request can be the context itself, and a copy of all its fields could take the memory of the process. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function exceptionProcessorKeepsAsManyFieldsAsARecordCanHave(): void
+    {
+        $body = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 12_000)), range(1, 12_000));
+        $exception = new \RuntimeException('Payment failed');
+
+        $first = new ExceptionProcessor()->process(Entries::at(context: ['exception' => $exception] + $body))->context;
+        $last = new ExceptionProcessor()->process(Entries::at(context: $body + ['exception' => $exception]))->context;
+
+        self::assertIsArray($first['exception']);
+        self::assertSame('Payment failed', $first['exception']['message']);
+        self::assertSame($first['exception'], $last['exception']);
+        self::assertSame('k10002', array_key_last($first), 'the exception and more others than a record has');
+        self::assertSame('k10003', array_key_last(array_diff_key($last, ['exception' => 0])));
+        self::assertSame('exception', array_key_last($last), 'the exception is never the one that is left out');
     }
 
     #[Test]

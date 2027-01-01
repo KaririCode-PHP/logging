@@ -368,6 +368,20 @@ final class SanitizationProcessorTest extends TestCase
     }
 
     #[Test]
+    public function anObjectFoundAgainCountsWithItsRedactedData(): void
+    {
+        $account = (object) ['iban' => 'DE89'];
+        $data = ['__class' => 'stdClass', 'iban' => '***'];
+
+        foreach ([9_995 => $data, 9_996 => '***'] as $length => $again) {
+            $list = range(1, $length);
+            $entry = new SanitizationProcessor(['iban'])->process(Entries::at(context: ['first' => $account, 'list' => $list, 'again' => $account]));
+
+            self::assertSame(['first' => $data, 'list' => $list, 'again' => $again], $entry->context);
+        }
+    }
+
+    #[Test]
     #[Group('fail-closed')]
     public function pastTenThousandItemsNestedValuesAreReplacedUnread(): void
     {
@@ -381,6 +395,79 @@ final class SanitizationProcessorTest extends TestCase
             $entry->context,
         );
         self::assertSame(['host' => ['name' => 'web', 'token' => '***']], $entry->extra, 'the extra fields have their own items');
+    }
+
+    /** A client chooses how long the lists of a body are, and a copy of all of them could take the memory of the process. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function anArrayPastTenThousandItemsIsCutAndTheFieldsAfterItStay(): void
+    {
+        $entry = new SanitizationProcessor()->process(Entries::at(context: ['list' => range(1, 12_000), 'id' => 7, 'password' => 'p']));
+
+        self::assertSame(['list' => range(1, 10_003), 'id' => 7, 'password' => '***'], $entry->context);
+    }
+
+    /** A sampler and a formatter find the exception of an entry whatever a client sent beside it, and no secret in it. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function theExceptionOfAnEntryHasItemsOfItsOwn(): void
+    {
+        $structure = ['class' => 'x', 'message' => 'y', 'trace' => ['#0 f'], 'token' => 't', 'previous' => ['iban' => 'DE89', 'trace' => []]];
+        $redacted = ['class' => 'x', 'message' => 'y', 'trace' => ['#0 f'], 'token' => '***', 'previous' => ['iban' => '***', 'trace' => []]];
+        $form = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 10_004)), range(1, 10_004));
+        $first = array_slice(array: $form, offset: 0, length: 10_003);
+        $processor = new SanitizationProcessor(['iban']);
+
+        foreach ([9_997, 9_998, 9_999] as $length) {
+            $list = range(1, $length);
+            self::assertSame(['list' => $list, 'exception' => $redacted], $processor->process(Entries::at(context: ['list' => $list, 'exception' => $structure]))->context, "{$length} items");
+        }
+
+        self::assertSame($first + ['exception' => $redacted], $processor->process(Entries::at(context: $form + ['exception' => $structure]))->context);
+
+        $exception = new \RuntimeException('Card declined');
+        self::assertSame($first + ['exception' => $exception], $processor->process(Entries::at(context: $form + ['exception' => $exception]))->context);
+        self::assertSame($first, $processor->process(Entries::at(context: $form))->context);
+    }
+
+    /** The fields that were not read may hold a name of the application, so the object cannot go on as it is. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function anObjectPastTenThousandFieldsIsReplacedByTheFirstOnes(): void
+    {
+        $fields = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, 10_000)), range(1, 10_000));
+        $kept = (object) $fields;
+        $first = $fields + ['name' => 'Ana', 'age' => 7, 'city' => 'Recife'];
+        $cut = (object) ($first + ['iban' => 'DE89']);
+
+        $entry = new SanitizationProcessor(['iban'])->process(Entries::at(context: ['kept' => $kept], extra: ['cut' => $cut]));
+
+        self::assertSame(['kept' => $kept], $entry->context, 'ten thousand fields are read');
+        self::assertSame(['cut' => ['__class' => 'stdClass'] + $first], $entry->extra);
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function lengthsAroundTheLimit(): iterable
+    {
+        foreach ([9_998, 10_000, 10_002] as $length) {
+            yield "{$length} items" => [$length];
+        }
+    }
+
+    #[DataProvider('lengthsAroundTheLimit')]
+    #[Test]
+    public function theRecordIsTheOneThatTheFormatterWritesOfTheWholeContext(int $length): void
+    {
+        $fields = array_combine(array_map(static fn(int $i): string => "k{$i}", range(1, $length)), range(1, $length));
+
+        // The class is no item, and the exception is written also where the limit falls on it.
+        $form = ['__class' => 'stdClass'] + $fields + ['exception' => new \RuntimeException('Card declined'), 'id' => 7, 'ip' => '203.0.113.9'];
+
+        foreach ([['list' => range(1, $length), 'id' => 7], ['object' => (object) $fields, 'id' => 7], $fields, $form] as $context) {
+            $entry = Entries::at(context: $context);
+
+            self::assertSame(new JsonFormatter()->format($entry), new JsonFormatter()->format(new SanitizationProcessor(['iban'])->process($entry)));
+        }
     }
 
     /** Each level holds the one below twice, so the data written for the last one is found again on 2^25 paths. */

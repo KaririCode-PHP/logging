@@ -11,6 +11,7 @@ use KaririCode\Logging\Tests\Unit\Double\Customer;
 use KaririCode\Logging\Tests\Unit\Double\Entries;
 use KaririCode\Logging\Tests\Unit\Double\Text;
 use KaririCode\Logging\Tests\Unit\Double\Unreadable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -158,18 +159,32 @@ final class EntryCopierTest extends TestCase
         self::assertStringEndsWith('{"level":"[max depth reached]"' . str_repeat('}', 33), json_encode($deeper->context, \JSON_THROW_ON_ERROR));
     }
 
+    /** @return iterable<string, array{\Closure(?object): object}> how to make an object that holds another one, or none */
+    public static function objectsThatHoldOthers(): iterable
+    {
+        yield 'what json_decode() makes' => [static fn(?object $held): object => (object) ['level' => $held]];
+        yield 'of a class' => [static function (?object $held): object {
+            $customer = new Customer(name: 'Ana', taxId: 'x', card: 'y');
+            $customer->referrer = $held instanceof Customer ? $held : null;
+
+            return $customer;
+        }];
+    }
+
+    /** @param \Closure(?object): object $holding */
+    #[DataProvider('objectsThatHoldOthers')]
     #[Test]
     #[Group('fail-closed')]
-    public function objectsAreHeldThirtyTwoLevelsDeep(): void
+    public function objectsAreHeldThirtyTwoLevelsDeep(\Closure $holding): void
     {
-        $nested = new \stdClass();
+        $nested = $holding(null);
 
         for ($i = 1; $i < 32; ++$i) {
-            $nested = (object) ['level' => $nested];
+            $nested = $holding($nested);
         }
 
         $copy = new EntryCopier()->copyOf(Entries::at(context: ['root' => $nested]));
-        $deeper = new EntryCopier()->copyOf(Entries::at(context: ['root' => (object) ['level' => $nested]]));
+        $deeper = new EntryCopier()->copyOf(Entries::at(context: ['root' => $holding($nested)]));
 
         self::assertSame(32, substr_count(serialize($copy->context), '__class'));
         self::assertStringNotContainsString('[max depth reached]', serialize($copy->context));
